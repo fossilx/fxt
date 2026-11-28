@@ -12,13 +12,13 @@
 # ---
 
 # %% [markdown]
-# # examples/p00_smoke: n01_explore
+# # examples/p00_template: n01_explore
 #
 # Template notebook. Paths come from `PROJECT`, never from the notebook's
 # working directory, so the notebook works wherever Lab was started.
 
 # %%
-from fxtapps.research.examples.p00_smoke import PROJECT
+from fxtapps.research.examples.p00_template import PROJECT
 
 paths = PROJECT.paths()
 PROJECT.key, paths.root

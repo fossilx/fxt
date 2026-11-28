@@ -371,7 +371,7 @@ class ProjectPaths:
 if __name__ == "__main__":
     from rich.pretty import pprint
 
-    p = Project("examples", "p00_smoke").paths()
+    p = Project("examples", "p00_template").paths()
     pprint({"project": p.project.key, "root": p.root, "data": p.data.data,
             "lake": p.data.lake.root, "common": p.common.data,
             "experiments": p.experiments_db, "lockbox": p.lockbox_db,

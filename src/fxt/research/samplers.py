@@ -144,22 +144,37 @@ class CUSUMSampler(Sampler):
     def label(self) -> str:
         return f"cusum_h{self.h:g}"
 
-    def detect(self, bars: pl.DataFrame) -> pl.DataFrame:
-        vol = ewma_vol(bars, price=self.price, span=self.vol_span, warmup=self.vol_warmup)
-        df = bars.select("t", pl.col(self.price).log().diff().alias("ret")).with_columns(
+    def trace(self, bars: pl.DataFrame, *, closed: bool = False) -> pl.DataFrame:
+        """Per-bar CUSUM state: t, ret, vol, z, s_up, s_dn, direction.
+
+        `s_up` / `s_dn` are the sums *before* any reset, so a fire shows as the
+        bar where one of them crosses ±h (both restart from 0 on the next bar).
+        `direction` is +1 / -1 on bars that fired, else 0. Pass lake bars as-is;
+        `closed=True` means they already have the close-time column `t`.
+        """
+        df = bars if closed else with_close_time(bars, self.interval)
+        vol = ewma_vol(df, price=self.price, span=self.vol_span, warmup=self.vol_warmup)
+        df = df.select("t", pl.col(self.price).log().diff().alias("ret")).with_columns(
             vol.shift(1).alias("vol")  # vol through the previous bar
         ).with_columns((pl.col("ret") / pl.col("vol")).alias("z"))
 
         z = df["z"].fill_null(0.0).to_numpy()
+        up, dn = np.zeros(len(z)), np.zeros(len(z))
         fired = np.zeros(len(z), dtype=np.int8)
         s_up = s_dn = 0.0
         for i, zi in enumerate(z):
             s_up, s_dn = max(0.0, s_up + zi), min(0.0, s_dn + zi)
+            up[i], dn[i] = s_up, s_dn
             if s_up > self.h:
                 fired[i], s_up, s_dn = 1, 0.0, 0.0
             elif s_dn < -self.h:
                 fired[i], s_up, s_dn = -1, 0.0, 0.0
 
-        return df.with_columns(pl.Series("direction", fired)).filter(pl.col("direction") != 0).select(
+        return df.with_columns(
+            pl.Series("s_up", up), pl.Series("s_dn", dn), pl.Series("direction", fired)
+        )
+
+    def detect(self, bars: pl.DataFrame) -> pl.DataFrame:
+        return self.trace(bars, closed=True).filter(pl.col("direction") != 0).select(
             "t", "direction", "ret", "z", "vol"
         )

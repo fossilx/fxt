@@ -15,12 +15,12 @@ from fxt.research.paths import (
 )
 
 GROUP = Group("examples", {"features": DataDir("shared")})
-PROJECT = Project(GROUP, "p00_smoke", {"scratch": DataDir()})
+PROJECT = Project(GROUP, "p00_template", {"scratch": DataDir()})
 
 
 def test_layout(tmp_path: Path):
     p = PROJECT.paths(tmp_path)
-    assert p.root == tmp_path / "examples" / "p00_smoke"
+    assert p.root == tmp_path / "examples" / "p00_template"
     assert p.experiments_db == p.root / "experiments.db"
     assert p.run_dir("r1") == p.root / "artifacts" / "r1"
     assert p.lockbox_db == tmp_path / "lockbox.db" == lockbox_db(tmp_path)
@@ -64,10 +64,10 @@ def test_ensure_is_idempotent(tmp_path: Path):
 
 
 def test_identity():
-    assert PROJECT.key == "examples/p00_smoke"
-    assert PROJECT.module == "fxtapps.research.examples.p00_smoke"
-    assert Project("examples", "p00_smoke") == PROJECT     # declarations don't change identity
-    assert hash(Project("examples", "p00_smoke")) == hash(PROJECT)
+    assert PROJECT.key == "examples/p00_template"
+    assert PROJECT.module == "fxtapps.research.examples.p00_template"
+    assert Project("examples", "p00_template") == PROJECT     # declarations don't change identity
+    assert hash(Project("examples", "p00_template")) == hash(PROJECT)
 
 
 @pytest.mark.parametrize("group,pid", [
@@ -82,7 +82,7 @@ def test_bad_slugs(group, pid):
 @pytest.mark.parametrize("name", ["lake", "Lake", "my-dir", ""])
 def test_bad_data_dir_names(name):
     with pytest.raises(ValueError):
-        Project("examples", "p00_smoke", {name: DataDir()})
+        Project("examples", "p00_template", {name: DataDir()})
 
 
 def test_data_dirs_are_read_only():
@@ -92,11 +92,11 @@ def test_data_dirs_are_read_only():
 
 def test_from_module():
     assert group_from_module("fxtapps.research.examples.common") == Group("examples")
-    assert project_from_module("fxtapps.research.examples.p00_smoke.cli") == PROJECT
+    assert project_from_module("fxtapps.research.examples.p00_template.cli") == PROJECT
     with pytest.raises(ValueError):
-        group_from_module("fxtapps.research.examples.p00_smoke")   # groups declare in common/
+        group_from_module("fxtapps.research.examples.p00_template")   # groups declare in common/
     with pytest.raises(ValueError):
-        project_from_module("fxtapps.research.other.p00_smoke", group=GROUP)
+        project_from_module("fxtapps.research.other.p00_template", group=GROUP)
     for bad in ("fxtapps.research.examples", "fxt.research.paths", "fxtapps.ingest.cli"):
         with pytest.raises(ValueError):
             project_from_module(bad)

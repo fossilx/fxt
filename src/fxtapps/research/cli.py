@@ -13,7 +13,7 @@ layout, so adding a project needs no registration here:
 
     pixi run research list
     pixi run research <group> <project> [ARGS...]
-    pixi run research examples p00_smoke --help
+    pixi run research examples p00_template --help
 """
 
 
