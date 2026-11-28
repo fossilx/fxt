@@ -32,9 +32,10 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
+import polars as pl
 
 from fxt.core.io.partitioned import PartitionedDir, PartitionKey, PartitionNotFound
 
@@ -98,6 +99,34 @@ class Lake(BaseModel):
         rel = Path(path).relative_to(self.root)
         return LakeType(rel.parts[0]), LakeKey.from_path(rel)
 
+
+    def scan_lf(self, laketype: LakeType | str, *, keys: bool = True,
+                **filters: Any) -> pl.LazyFrame:
+        """ Lazy frame over every file `layer(laketype).scan(**filters)` finds.
+            Partition values come from the LakeKey (not hive parsing), so files
+            that also carry e.g. a `symbol`/`year` column don't clash.
+            keys=False leaves the partition columns off. """
+        found = self.layer(laketype).scan(**filters)
+        if not found:
+            raise PartitionNotFound(f"no {LakeType(laketype)} files for {filters}")
+        frames = []
+        for key, path in found:
+            lf = pl.scan_parquet(path, hive_partitioning=False)
+            if keys:
+                lf = lf.with_columns(
+                    pl.lit(v, dtype=pl.Int32 if isinstance(v, int) else pl.String).alias(k)
+                    for k, v in key.model_dump().items()
+                )
+            frames.append(lf)
+        return pl.concat(frames, how="vertical")
+
+    def scan_df(self, laketype: LakeType | str, *, keys: bool = True,
+                **filters: Any) -> pl.DataFrame:
+        """ `scan_lf(...).collect()`. """
+        return self.scan_lf(laketype, keys=keys, **filters).collect()
+
+
+#
 
 #!================================================================================(80)
 #! gogogogog

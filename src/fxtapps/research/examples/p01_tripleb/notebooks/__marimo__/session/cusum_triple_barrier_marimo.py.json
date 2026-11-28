@@ -1,0 +1,154 @@
+{
+  "version": "1",
+  "metadata": {
+    "marimo_version": "0.26.0",
+    "script_metadata_hash": null
+  },
+  "cells": [
+    {
+      "id": "Hbol",
+      "code_hash": "b6c304cc921f6e813cc190e0ecdfe5da",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "MJUe",
+      "code_hash": "7685b2b5cd4e4d01094cb8e278a5960b",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "xJCS",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "vblA",
+      "code_hash": "78aff8c1ea1ce08a5388384c855758f7",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "wNEy",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "bkHC",
+      "code_hash": "fcac49c16e9b45b93208be6958b5261b",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "lEQa",
+      "code_hash": "0b45ebfd8a2bd17c34c09f442f2ca915",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "PKri",
+      "code_hash": "6572089d7c78abca9b5dae48e26f9a96",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Xref",
+      "code_hash": "08c551ce377d6dfcef4d228047863719",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "SFPL",
+      "code_hash": "b9fe554d017c0f04c1a3628f8110d7ce",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "BYtC",
+      "code_hash": "2e609e374366a9b7719f12b0a3622b4f",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "RGSE",
+      "code_hash": "18de9e0df87dd8abc49f67ee9be4822e",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Kclp",
+      "code_hash": "16681c9ff7edc712b354447cdecd71d7",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "emfo",
+      "code_hash": "1d84e5de491139220180920015f0269c",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Hstk",
+      "code_hash": "3182d8aa113236266267af48a34ff2b3",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "nWHF",
+      "code_hash": "7c3c91e6f5eb096f7940d7cb0925f8df",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "iLit",
+      "code_hash": "ecb76fb2b9fcce327548bbd675ccca79",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ZHCJ",
+      "code_hash": "b481f2e65fc5ff3347ce53ade59b4dbf",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ROlb",
+      "code_hash": "03902b1347f0e4f5395a62b2c6247c8f",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "qnkX",
+      "code_hash": "324645f9179896206d097805d3a3cb7f",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "TqIu",
+      "code_hash": "6c1736b825116ed3a330ee6a50d6e276",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Vxnm",
+      "code_hash": "b23c8edc22f667da0b3ed7109a234f7a",
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "DnEU",
+      "code_hash": "ad16863e8c45eac2169c2a3840d7dae6",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<marimo-ui-element object-id='DnEU-0' random-id='99bb16fb-5518-d6ca-bc4c-4a09c0522f09'><marimo-table data-initial-value='&#91;&#93;' data-label='null' data-data='&quot;&#91;{&#92;&quot;side_rule&#92;&quot;:&#92;&quot;follow&#92;&quot;,&#92;&quot;n&#92;&quot;:148,&#92;&quot;pt_rate&#92;&quot;:0.358,&#92;&quot;sl_rate&#92;&quot;:0.345,&#92;&quot;timeout_rate&#92;&quot;:0.297,&#92;&quot;mean_bp&#92;&quot;:2.8},{&#92;&quot;side_rule&#92;&quot;:&#92;&quot;fade&#92;&quot;,&#92;&quot;n&#92;&quot;:148,&#92;&quot;pt_rate&#92;&quot;:0.345,&#92;&quot;sl_rate&#92;&quot;:0.358,&#92;&quot;timeout_rate&#92;&quot;:0.297,&#92;&quot;mean_bp&#92;&quot;:-2.8}&#93;&quot;' data-total-rows='2' data-total-columns='6' data-max-columns='50' data-banner-text='&quot;&quot;' data-pagination='false' data-page-size='10' data-field-types='&#91;&#91;&quot;side_rule&quot;,&#91;&quot;string&quot;,&quot;str&quot;&#93;&#93;,&#91;&quot;n&quot;,&#91;&quot;integer&quot;,&quot;u32&quot;&#93;&#93;,&#91;&quot;pt_rate&quot;,&#91;&quot;number&quot;,&quot;f64&quot;&#93;&#93;,&#91;&quot;sl_rate&quot;,&#91;&quot;number&quot;,&quot;f64&quot;&#93;&#93;,&#91;&quot;timeout_rate&quot;,&#91;&quot;number&quot;,&quot;f64&quot;&#93;&#93;,&#91;&quot;mean_bp&quot;,&#91;&quot;number&quot;,&quot;f64&quot;&#93;&#93;&#93;' data-show-filters='true' data-show-download='true' data-show-search='true' data-show-column-summaries='false' data-show-data-types='true' data-show-page-size-selector='false' data-show-column-explorer='true' data-show-chart-builder='true' data-row-headers='&#91;&#93;' data-hidden-columns='&#91;&#93;' data-has-stable-row-id='false' data-lazy='false' data-preload='false'></marimo-table></marimo-ui-element>"
+          }
+        }
+      ],
+      "console": []
+    }
+  ]
+}
