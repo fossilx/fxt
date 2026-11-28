@@ -1,7 +1,7 @@
 ---
-project: examples/p00_smoke
+project: examples/p00_template
 status: template
-data: runs/examples/p00_smoke/
+data: runs/examples/p00_template/
 ---
 
 # examples/p00_smoke

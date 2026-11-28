@@ -3,7 +3,7 @@ from __future__ import annotations
 from click.testing import CliRunner
 
 from fxtapps.research.cli import cli, discover
-from fxtapps.research.examples.p00_smoke import PROJECT
+from fxtapps.research.examples.p00_template import PROJECT
 
 
 def test_discover_finds_example():
