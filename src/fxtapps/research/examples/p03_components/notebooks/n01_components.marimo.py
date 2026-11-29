@@ -150,18 +150,12 @@ def _(CusumSampler, ds, h, mo, preview, sel_years, src):
 
 
 @app.cell
-def _(Bars, ds, events, go, pl, sel_years, src):
+def _(Bars, ds, events, pl, sel_years, src):
     # price with the events (bars loaded the same way the components load them)
+    from fxt.research import plots
     _bars = src.load(Bars("1HOUR", ("mid_close",)), ds).frame
     _bars = _bars.filter(pl.col("time").dt.year().is_in(list(sel_years)))
-    _fig = go.Figure(go.Scatter(x=_bars["time"], y=_bars["mid_close"], name="mid close",
-                                line={"width": 1}))
-    for _d, _color, _name in ((1, "#2a9d8f", "up"), (-1, "#e76f51", "down")):
-        _ev = events.frame.filter(pl.col("direction") == _d)
-        _fig.add_trace(go.Scatter(x=_ev["t0"], y=_ev["price_t0"], mode="markers", name=_name,
-                                  marker={"color": _color, "size": 6}))
-    _fig.update_layout(height=380, margin={"t": 30, "b": 20}, title=f"{ds.symbol} · CUSUM events")
-    _fig
+    plots.price_events(_bars, events.frame, title=f"{ds.symbol} · CUSUM")
     return
 
 

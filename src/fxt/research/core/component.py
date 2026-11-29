@@ -126,6 +126,15 @@ class ComponentConfig(BaseModel):
     def has_implementation(cls) -> bool:
         return cls.__dict__.get("_implementation") is not None
 
+    def call(self, *args: Any) -> Any:
+        """ Call the implementation as `impl(*args, cfg)`. Harness kinds (cv, model, sizer,
+            backtest) use this: their implementations take the kind's own arguments. """
+        impl = type(self).__dict__.get("_implementation")
+        if impl is None:
+            raise ComponentError(f"{self.typeid()} has no implementation")
+        fn = impl.__func__ if isinstance(impl, staticmethod) else impl
+        return fn(*args, self)
+
     def run(self, inputs: Inputs) -> pl.DataFrame:
         impl = type(self).__dict__.get("_implementation")
         if impl is None:

@@ -136,3 +136,30 @@ def make_minute_and_hourly(start: datetime, hours: int, seed: int = 21, vol: flo
 def minute_hourly():
     """ ~2 months of weekday 1MIN bars across a year boundary, plus their 1HOUR bars. """
     return make_minute_and_hourly(datetime(2019, 11, 25, tzinfo=UTC), 1000)
+
+
+def make_hourly_ohlc(start: datetime, hours: int, seed: int = 5, vol: float = 0.0012) -> pl.DataFrame:
+    """ Weekday hourly bars with everything the harness reads: mid OHLC, bid/ask close,
+        spread_mean, tick_count (open-time stamps). """
+    rng = random.Random(seed)
+    rows, p, t = [], 120.0, start
+    while len(rows) < hours:
+        if t.weekday() < 5:
+            o = p
+            path = [o * math.exp(rng.gauss(0.0, vol / 2)) for _ in range(4)]
+            c = path[-1]
+            spread = 0.008 * (1 + 0.5 * rng.random())
+            rows.append((t, o, max(o, *path), min(o, *path), c, c - spread / 2, c + spread / 2,
+                         spread * (0.9 + 0.2 * rng.random()), 150 + int(rng.random() * 200)))
+            p = c
+        t += timedelta(hours=1)
+    return pl.DataFrame(rows, orient="row", schema={
+        "time": pl.Datetime("us", "UTC"), "mid_open": pl.Float64, "mid_high": pl.Float64,
+        "mid_low": pl.Float64, "mid_close": pl.Float64, "bid_close": pl.Float64, "ask_close": pl.Float64,
+        "spread_mean": pl.Float64, "tick_count": pl.UInt32})
+
+
+@pytest.fixture(scope="session")
+def hourly_years():
+    """ ~4 years of weekday hourly OHLC + quotes (2018–2021). """
+    return make_hourly_ohlc(datetime(2018, 1, 1, tzinfo=UTC), 4 * 52 * 5 * 24)

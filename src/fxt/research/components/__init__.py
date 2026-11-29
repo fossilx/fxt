@@ -15,5 +15,6 @@ that folder's `__init__.py`.
 
 from . import side_rules  # before labelers: labelers validate side-rule names
 from . import samplers, labelers, features, weightings
+from . import cv, models, sizers, backtests
 
-__all__ = ["features", "labelers", "samplers", "side_rules", "weightings"]
+__all__ = ["backtests", "cv", "features", "labelers", "models", "samplers", "side_rules", "sizers", "weightings"]
