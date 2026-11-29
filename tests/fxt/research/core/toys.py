@@ -16,18 +16,17 @@ from fxt.research.core import (
     BuildContext,
     Column,
     ComponentConfig,
-    DatasetKey,
     FileRef,
+    SymbolKey,
     InputDecl,
     Kind,
     Loaded,
     TableContract,
     Upstream,
     component,
-    content_hash,
 )
 
-DS = DatasetKey(source="test", market="forex", symbol="EURJPY")
+DS = SymbolKey(source="test", market="forex", symbol="EURJPY")
 
 # --- contracts and kind bases -----------------------------------------------------------------
 
@@ -76,7 +75,8 @@ class ToySamplerBase(ComponentConfig):
     contract = EVENTS
 
     def finalize(self, df: pl.DataFrame, ctx: BuildContext) -> pl.DataFrame:
-        ids = [content_hash(f"{ctx.config_hash}|{ctx.symbol}|{t.isoformat()}", 16) for t in df["t0"]]
+        ids = [hashlib.sha256(f"{ctx.config_hash}|{ctx.symbol}|{t.isoformat()}".encode()).hexdigest()[:16]
+               for t in df["t0"]]
         return df.with_columns(pl.Series("event_id", ids, dtype=pl.String),
                                pl.lit(ctx.symbol).alias("symbol"))
 
@@ -210,7 +210,7 @@ class MemorySource:
                                sha256=self._year_sha(part), typeid="TestBars@1"))
         return out
 
-    def load(self, decl: InputDecl, ds: DatasetKey) -> Loaded:
+    def load(self, decl: InputDecl, ds: SymbolKey) -> Loaded:
         assert isinstance(decl, Bars)
         self.loads += 1
         symbol = decl.symbol or ds.symbol

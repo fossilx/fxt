@@ -22,13 +22,17 @@ import polars as pl
 
 from .meta import CheckRecord
 
+
+def _rec(name: str, ok: bool, detail: str = "") -> CheckRecord:
+    return CheckRecord(name=name, status="pass" if ok else "fail", detail=detail)
+
 __all__ = ["Check", "Column", "ContractError", "TableContract"]
 
 
 class ContractError(ValueError):
     def __init__(self, contract: str, records: list[CheckRecord]):
         self.records = records
-        failed = [f"{r.name}: {r.detail}" if r.detail else r.name for r in records if not r.passed]
+        failed = [f"{r.name}: {r.detail}" if r.detail else r.name for r in records if not r.ok]
         super().__init__(f"{contract} contract failed: " + "; ".join(failed))
 
 
@@ -93,8 +97,7 @@ class TableContract:
         if clash:
             raise ContractError(
                 self.name,
-                [CheckRecord(name="no_builder_columns", passed=False,
-                             detail=f"implementation returned builder-owned {clash}")],
+                [_rec("no_builder_columns", False, f"implementation returned builder-owned {clash}")],
             )
 
     # --- step 2 ---------------------------------------------------------------------------
@@ -103,8 +106,7 @@ class TableContract:
         records: list[CheckRecord] = []
 
         missing = [c.name for c in self.columns if c.name not in df.columns]
-        records.append(CheckRecord(name="core_columns", passed=not missing,
-                                   detail=f"missing {missing}" if missing else ""))
+        records.append(_rec("core_columns", not missing, f"missing {missing}" if missing else ""))
         if missing:
             raise ContractError(self.name, records)
 
@@ -113,23 +115,20 @@ class TableContract:
             for c in self.columns
             if not _dtype_matches(df.schema[c.name], c.dtype)
         ]
-        records.append(CheckRecord(name="dtypes", passed=not bad_types, detail="; ".join(bad_types)))
+        records.append(_rec("dtypes", not bad_types, "; ".join(bad_types)))
 
         nulls = [c.name for c in self.columns if not c.nullable and df[c.name].null_count() > 0]
-        records.append(CheckRecord(name="no_nulls", passed=not nulls,
-                                   detail=f"nulls in {nulls}" if nulls else ""))
+        records.append(_rec("no_nulls", not nulls, f"nulls in {nulls}" if nulls else ""))
 
         if self.key:
             dup = df.height - df.select(self.key).unique().height
-            records.append(CheckRecord(name="key_unique", passed=dup == 0,
-                                       detail=f"{dup} duplicate {list(self.key)}" if dup else ""))
+            records.append(_rec("key_unique", dup == 0, f"{dup} duplicate {list(self.key)}" if dup else ""))
 
         if self.sort and df.height > 1:
             ok = df.select(self.sort).equals(df.select(self.sort).sort(self.sort))
-            records.append(CheckRecord(name="sorted", passed=ok,
-                                       detail="" if ok else f"not sorted by {list(self.sort)}"))
+            records.append(_rec("sorted", ok, "" if ok else f"not sorted by {list(self.sort)}"))
 
-        if not any(not r.passed for r in records):
+        if not any(not r.ok for r in records):
             for name, fn in self.checks:
                 try:
                     result = fn(df)
@@ -137,9 +136,9 @@ class TableContract:
                     result = f"check raised {type(exc).__name__}: {exc}"
                 passed = result is True or result == ""
                 detail = "" if passed else ("" if result is False else str(result))
-                records.append(CheckRecord(name=name, passed=passed, detail=detail))
+                records.append(_rec(name, passed, detail))
 
-        if any(not r.passed for r in records):
+        if any(not r.ok for r in records):
             raise ContractError(self.name, records)
 
         core = list(self.column_names)

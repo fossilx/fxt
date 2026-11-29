@@ -32,11 +32,10 @@ import polars as pl
 from .component import BuildContext, ComponentConfig, ComponentError
 from .hashing import artifact_key, is_hash
 from .inputs import InputDecl, Inputs, Loaded, Upstream
-from .meta import ArtifactMeta, DatasetKey, FileRef
+from .meta import ArtifactMeta, SymbolKey, FileRef
 from .paths import Research
 from .store import (
     ArtifactCollisionError,
-    file_sha256,
     read_artifact,
     read_metas,
     stale_inputs,
@@ -55,7 +54,7 @@ class DataSource(Protocol):
         """Identity of the data's format, e.g. ``"bars/1HOUR@BarsMeta@2"``. Not its coverage."""
         ...
 
-    def load(self, decl: InputDecl, ds: DatasetKey) -> Loaded:
+    def load(self, decl: InputDecl, ds: SymbolKey) -> Loaded:
         """Load a data input for one dataset (``decl.symbol`` may name another symbol)."""
         ...
 
@@ -70,7 +69,7 @@ class BuildResult:
     typeid: str
     config_hash: str
     artifact_key: str
-    dataset: DatasetKey
+    dataset: SymbolKey
     paths: tuple[Path, ...]
     rows: int
     status: Literal["built", "rebuilt", "reused"]
@@ -113,7 +112,7 @@ def plan_key(cfg: ComponentConfig, source: DataSource, upstream: Mapping[str, st
 
 def build(
     cfg: ComponentConfig,
-    ds: DatasetKey,
+    ds: SymbolKey,
     *,
     research: Research,
     source: DataSource,
@@ -143,7 +142,7 @@ def build(
         def current(ref: FileRef) -> str | None:
             if ref.root == "research":
                 p = research.root / ref.path
-                return file_sha256(p) if p.exists() else None
+                return research.sha256(p) if p.exists() else None
             return source.sha256(ref)
 
         seen: set[tuple[str, str]] = set()
@@ -176,9 +175,9 @@ def build(
 
     # --- split and write -------------------------------------------------------------------
     files = inputs.files_read()
-    base = dict(kind=cfg.kind, typeid=cfg.typeid(), config=cfg.payload(), config_hash=chash,
-                artifact_key=key, input_keys=keys, dataset=ds, inputs=files, checks=checks,
-                code_version=code_version)
+    base = {"kind": cfg.kind, "typeid": cfg.typeid(), "config": cfg.payload(), "config_hash": chash,
+                "artifact_key": key, "input_keys": keys, "dataset": ds, "inputs": files, "checks": checks,
+                "code_version": code_version}
 
     parts: list[tuple[pl.DataFrame, ArtifactMeta]] = []
     if contract.partition_by_year:
@@ -201,7 +200,7 @@ def build(
                        status, tuple(stale))
 
 
-def _upstream_loader(research: Research, decl: Upstream, key: str, ds: DatasetKey):
+def _upstream_loader(research: Research, decl: Upstream, key: str, ds: SymbolKey):
     def load() -> Loaded:
         try:
             frame, refs = read_artifact(research, decl.kind, key, ds)
@@ -212,7 +211,7 @@ def _upstream_loader(research: Research, decl: Upstream, key: str, ds: DatasetKe
     return load
 
 
-def _data_loader(source: DataSource, decl: InputDecl, ds: DatasetKey):
+def _data_loader(source: DataSource, decl: InputDecl, ds: SymbolKey):
     def load() -> Loaded:
         return source.load(decl, ds)
     return load

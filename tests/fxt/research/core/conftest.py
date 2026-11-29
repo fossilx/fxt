@@ -10,12 +10,16 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import toys  # noqa: E402  (registers the toy components once)
 
+from fxt.core.io.hash_cache import sha256_uncached  # noqa: E402
+from fxt.core.io.parquet_store import ParquetStore, ParquetStoreSettings  # noqa: E402
 from fxt.research.core import Research  # noqa: E402
+
+STORE = ParquetStore(settings=ParquetStoreSettings(namespace="fxt-test"))
 
 
 @pytest.fixture
 def research(tmp_path) -> Research:
-    return Research(tmp_path / "research")
+    return Research(tmp_path / "research", store=STORE, hasher=sha256_uncached)
 
 
 @pytest.fixture

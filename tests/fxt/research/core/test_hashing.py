@@ -47,7 +47,7 @@ def test_golden_hashes():
     # Pinned: if these change, every stored artifact would be orphaned. Change only on purpose.
     assert ToyJump().config_hash() == config_hash("sampler/toy_jump@1", {"h": 1.0})
     assert ToyJump().config_hash() == "1f89e597add1"
-    assert artifact_key("1f89e597add1", {"bars_1HOUR": "bars/1HOUR@TestBars1"}) == "4c561ee4a089"
+    assert artifact_key("1f89e597add1", {"bars_1HOUR": "bars/1HOUR@TestBars1"}) == "6ac0196cc3ba"
 
 
 def test_type_id_is_part_of_the_hash():

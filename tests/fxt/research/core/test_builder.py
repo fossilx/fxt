@@ -5,7 +5,6 @@ import shutil
 from datetime import datetime
 
 import polars as pl
-import pyarrow.parquet as pq
 import pytest
 import toys
 from toys import DS, ToyFlat, ToyHorizon, ToyJump, ToySamplerBase
@@ -26,7 +25,7 @@ from fxt.research.core import (
     read_meta,
     stale_inputs,
 )
-from fxt.research.core.store import META_KEY
+from fxt.core.versioned import JSON_KEY, TYPE_KEY
 
 
 def chain(research, source, h=1.0, n=2):
@@ -104,7 +103,7 @@ def test_layout_meta_and_lineage(research, source):
     # not partitioned by year → one file
     assert [p.name for p in w.paths] == ["EURJPY.parquet"]
 
-    meta = read_meta(lab.paths[0])
+    meta = read_meta(research, lab.paths[0])
     assert meta.input_keys == {"events": ev.artifact_key, "bars_1HOUR": "bars/1HOUR@TestBars1"}
     assert meta.config == {"n": 2} and meta.passed
     roots = {r.root for r in meta.inputs}
@@ -130,7 +129,7 @@ def test_reuse_skips_the_implementation(research, source):
 def test_empty_years_still_get_a_file(research, source):
     res = build(ToyJump(h=100.0), DS, research=research, source=source)  # never fires
     assert res.rows == 0
-    assert sorted(read_meta(p).year for p in res.paths) == [2020, 2021]
+    assert sorted(read_meta(research, p).year for p in res.paths) == [2020, 2021]
 
 
 # --- extending data (§4.3) ---------------------------------------------------------------------
@@ -144,7 +143,7 @@ def test_extending_data_keeps_the_key_and_rebuilds(research, source):
     # add more hours of 2021 (the old final file changes, a rebuild is needed)
     source.bars[("EURJPY", "1HOUR")] = toys.make_bars(datetime(2020, 12, 30), 72 + 48)
 
-    stale = stale_inputs(read_meta(ev1.paths[-1]), source.sha256)
+    stale = stale_inputs(read_meta(research, ev1.paths[-1]), source.sha256)
     assert [r.path for r in stale] == ["bars/EURJPY/1HOUR/2021.parquet"]
 
     ev2 = build(ToyJump(), DS, research=research, source=source)
@@ -165,7 +164,7 @@ def test_rebuild_removes_years_no_longer_produced(research, source):
     assert len(ev.paths) == 2
     source.bars[("EURJPY", "1HOUR")] = toys.make_bars(datetime(2021, 1, 1), 48)  # 2020 gone
     ev2 = build(ToyJump(), DS, research=research, source=source)
-    assert [read_meta(p).year for p in ev2.paths] == [2021]
+    assert [read_meta(research, p).year for p in ev2.paths] == [2021]
     assert len(research.files(Kind.SAMPLER, ev.artifact_key, DS)) == 1
 
 
@@ -204,7 +203,7 @@ def test_only_opened_inputs_are_recorded(research, source):
                                     pl.col("close").alias("price_t0"))
 
         res = build(Lazy(), DS, research=research, source=source)
-        meta = read_meta(res.paths[0])
+        meta = read_meta(research, res.paths[0])
         assert "bars_1HOUR_USDJPY" in meta.input_keys  # declared → part of the key
         assert all("USDJPY" not in r.path for r in meta.inputs)  # not opened → not in inputs
 
@@ -252,12 +251,13 @@ def test_contract_failures_write_nothing(research, source, name, fn, match):
 def test_tampered_meta_is_rejected(research, source):
     ev = build(ToyJump(), DS, research=research, source=source)
     path = ev.paths[0]
-    table = pq.read_table(path)
-    md = json.loads(table.schema.metadata[META_KEY])
+    store = research.parquet_store()
+    df, kv = store.read(path)
+    md = json.loads(kv[JSON_KEY])
     md["config"]["h"] = 9.0  # claim different settings under the same hashes
-    pq.write_table(table.replace_schema_metadata({META_KEY: json.dumps(md).encode()}), path)
+    store.write(df, path, metadata={TYPE_KEY: kv[TYPE_KEY], JSON_KEY: json.dumps(md)})
     with pytest.raises(MetaIntegrityError):
-        read_meta(path)
+        read_meta(research, path)
 
 
 def test_foreign_file_under_a_key_is_a_collision(research, source):
