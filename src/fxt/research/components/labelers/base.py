@@ -142,8 +142,9 @@ class LabelerConfig(ComponentConfig):
         if df.schema["target"] != expected:
             raise ComponentError(f"{self.typeid()}: target is {df.schema['target']}, "
                                  f"a {self.target_kind()} target must be {expected}")
-        sampler = ctx.upstream_config("events")
-        strategy = f"{sampler.label()}_{self.side_rule}"
+        #! a preview fed a plain events frame has no sampler config: label it "events"
+        sampler = ctx.upstream_config("events").label() if "events" in ctx.upstream else "events"
+        strategy = f"{sampler}_{self.side_rule}"
         return df.with_columns(pl.lit(ctx.symbol, dtype=pl.String).alias("symbol"),
                                pl.lit(strategy, dtype=pl.String).alias("strategy_id"))
 

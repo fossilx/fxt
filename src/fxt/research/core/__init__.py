@@ -35,6 +35,7 @@ from .hashing import (
 from .inputs import Bars, External, InputDecl, InputNotDeclared, Inputs, Loaded, Ticks, Upstream
 from .kinds import HARNESS_KINDS, STAGE_KINDS, Kind
 from .meta import RESEARCH_MODELS, ArtifactMeta, CheckRecord, FileRef, MetaIntegrityError, SymbolKey
+from .preview import Preview, preview
 from .paths import ArtifactFileKey, ArtifactYearKey, Research
 from .store import (
     ArtifactCollisionError,
@@ -51,8 +52,8 @@ __all__ = [
     "BuildContext", "CacheContext", "BuildError", "BuildResult", "CheckRecord", "Column", "ComponentConfig",
     "ComponentError", "ComponentRegistry", "ContractError", "DataSource", "External", "FileRef",
     "HashRuleError", "InputDecl", "InputNotDeclared", "Inputs", "Kind", "Loaded",
-    "MetaIntegrityError", "Research", "SymbolKey", "TableContract", "Ticks", "Upstream",
+    "MetaIntegrityError", "Preview", "Research", "SymbolKey", "TableContract", "Ticks", "Upstream",
     "artifact_key", "build", "cache_key", "canonical_json", "check_hash_rules", "component", "components",
-    "config_hash", "input_keys", "is_hash", "plan_key", "read_artifact", "read_meta",
+    "config_hash", "input_keys", "is_hash", "plan_key", "preview", "read_artifact", "read_meta",
     "read_metas", "stale_inputs", "write_artifact_set",
 ]
