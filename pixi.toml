@@ -56,9 +56,10 @@ kaleido = ">=1.5.2, <2"
 [tasks]
 test       = "pytest -m 'not slow'"
 test-slow  = "pytest -m slow"
-test-fxt   = "pytest tests/fxt -m 'not slow'"
-test-apps  = "pytest tests/fxtapps -m 'not slow'"
-test-projects = "pytest projects"
+test-all   = "pytest" #runs all (slow/not slow)
+#test-fxt   = "pytest tests/fxt -m 'not slow'"
+#test-apps  = "pytest tests/fxtapps -m 'not slow'"
+#test-projects = "pytest projects"
 tests = [{ task = "test" }]
 
 # TODO add command to test specific project?
