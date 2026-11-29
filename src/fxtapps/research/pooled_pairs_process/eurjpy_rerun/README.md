@@ -1,9 +1,10 @@
 # eurjpy_rerun
 
-Last modified: 2026-11-28 · Version: 1.0
+Last modified: 2026-11-28 · Version: 1.1
 Purpose: rerun the earlier EURJPY baseline (CUSUM h=3 follow, triple barrier
 k=1 N=48, test 2016–2023, lockbox 2024) on `fxt.research`, with the commands
-in order and the files each one creates.
+in order and the files each one creates. v1.1: adds the notebook and the
+first results.
 
 ## Prerequisites
 
@@ -42,6 +43,29 @@ pixi run research experiment runs --project $P
 Run the control first: it does the expensive building (the 1MIN touch scan),
 and step 4 is the check that the trial will reuse it. Do **not** pass
 `--lockbox`; that spends the one look at 2024 for this strategy, ever.
+
+## Notebook
+
+```bash
+pixi run -e notebook marimo edit src/fxtapps/research/pooled_pairs_process/eurjpy_rerun/notebooks/n01_rerun.marimo.py
+```
+
+The same steps as the commands above, each with its values: the two specs and how they
+differ, the plan, the files on disk, the recorded runs, results by year, the comparison with
+the earlier run, a random-subset check of the GBM filter, and conclusions computed from the
+runs. It reads the runs already recorded; the one run button records both experiments again.
+
+## Results (2026-11-28)
+
+| | trades | gross bp | cost bp | net bp | positive years |
+|---|---|---|---|---|---|
+| control, earlier | 4,739 | +0.72 | 0.96 | −0.24 | 3 of 8 |
+| control, now | 4,839 | +0.46 | 0.98 | −0.52 | 2 of 8 |
+| GBM, earlier | | | | +0.94 | |
+| GBM, now | 3,291 | +1.25 | 0.96 | +0.30 | 4 of 8 |
+
+The control reproduces (trade count +2%); the GBM is weaker than before, with PSR/DSR 0.61
+(one trial). Details: the project doc `2026-11-28-eurjpy-rerun-results.md`.
 
 ## Artifact keys
 
