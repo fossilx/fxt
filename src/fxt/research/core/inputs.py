@@ -7,14 +7,17 @@ opens end up in the artifact's ``inputs``. Lineage is complete by construction.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import polars as pl
 
 from .kinds import Kind
 from .meta import FileRef
+
+if TYPE_CHECKING:
+    from .cache import CacheContext
 
 __all__ = [
     "Bars",
@@ -103,8 +106,12 @@ class Inputs:
     """Lazy, declared-only access to an implementation's inputs."""
 
     loaders: dict[str, Callable[[], Loaded]]
+    cache: CacheContext | None = None
+    #: years each upstream artifact has files for (incl. years with no rows)
+    upstream_years: dict[str, tuple[int, ...]] = field(default_factory=dict)
     _cache: dict[str, pl.DataFrame] = field(default_factory=dict, init=False)
     _files: dict[tuple[str, str], FileRef] = field(default_factory=dict, init=False)
+    cache_events: list[tuple[str, str]] = field(default_factory=list, init=False)  # (name, hit|miss)
 
     def get(self, role: str) -> pl.DataFrame:
         if role not in self.loaders:
@@ -131,6 +138,27 @@ class Inputs:
 
     def files_read(self) -> tuple[FileRef, ...]:
         return tuple(self._files[k] for k in sorted(self._files))
+
+    def cached(self, name: str, params: Mapping[str, Any], compute: Callable[[], pl.DataFrame]) -> pl.DataFrame:
+        """ A private intermediate (spec §6.3): read it back if built before with the same
+            `params` and unchanged inputs, else `compute()` and store it. Without a cache
+            context (e.g. a direct call in a notebook) it just computes. """
+        if self.cache is None:
+            return compute()
+        from .cache import cache_key
+        key = cache_key(self.cache.kind, name, params, self.cache.input_keys)
+        hit = self.cache.lookup(name, key)
+        if hit is not None:
+            frame, refs = hit
+            self.add_files(refs)
+            self.cache_events.append((name, "hit"))
+            return frame
+        frame = compute()
+        if not isinstance(frame, pl.DataFrame):
+            raise TypeError(f"cached({name!r}): compute() returned {type(frame).__name__}")
+        self.cache.save(name, key, params, frame, self.files_read())
+        self.cache_events.append((name, "miss"))
+        return frame
 
     def add_files(self, refs: Iterable[FileRef]) -> None:
         """For components that open extra files through a declared input (lazy ticks)."""

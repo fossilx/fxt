@@ -103,3 +103,36 @@ def bar_writer(lake):
     def write(symbol: str, bars: pl.DataFrame, **kw) -> list[Path]:
         return write_bars(lake, symbol, bars, **kw)
     return write
+
+
+def make_minute_and_hourly(start: datetime, hours: int, seed: int = 21, vol: float = 0.00012
+                           ) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """ Random-walk 1MIN bars (weekdays) and the 1HOUR bars resampled from them,
+        both with mid OHLC (open-time stamps). Occasional jumps make gap exits happen. """
+    rng = random.Random(seed)
+    rows, p = [], 120.0
+    t = start
+    hours_done = 0
+    while hours_done < hours:
+        if t.weekday() < 5:
+            for m in range(60):
+                o = p * math.exp(0.0015 * rng.choice((-1, 1))) if rng.random() < 0.0008 else p
+                path = [o * math.exp(rng.gauss(0.0, vol)) for _ in range(3)]
+                c = path[-1]
+                rows.append((t + timedelta(minutes=m), o, max(o, *path), min(o, *path), c))
+                p = c
+            hours_done += 1
+        t += timedelta(hours=1)
+    minute = pl.DataFrame(rows, schema={"time": pl.Datetime("us", "UTC"), "mid_open": pl.Float64,
+                                        "mid_high": pl.Float64, "mid_low": pl.Float64,
+                                        "mid_close": pl.Float64}, orient="row")
+    hourly = (minute.group_by_dynamic("time", every="1h")
+              .agg(pl.col("mid_open").first(), pl.col("mid_high").max(), pl.col("mid_low").min(),
+                   pl.col("mid_close").last()))
+    return minute, hourly
+
+
+@pytest.fixture
+def minute_hourly():
+    """ ~2 months of weekday 1MIN bars across a year boundary, plus their 1HOUR bars. """
+    return make_minute_and_hourly(datetime(2019, 11, 25, tzinfo=UTC), 1000)

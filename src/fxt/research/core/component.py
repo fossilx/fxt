@@ -55,7 +55,11 @@ class ComponentError(TypeError):
 
 
 class BuildContext(BaseModel):
-    """What ``finalize`` may use to add builder-owned columns."""
+    """What ``finalize`` may use to add builder-owned columns.
+
+    ``upstream`` maps each upstream role to ``{"typeid", "config", "artifact_key"}`` of the
+    artifact read for it (e.g. a labeler builds ``strategy_id`` from its sampler's label).
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -64,6 +68,12 @@ class BuildContext(BaseModel):
     symbol: str
     config_hash: str
     artifact_key: str
+    upstream: dict[str, dict[str, Any]] = {}
+
+    def upstream_config(self, role: str) -> ComponentConfig:
+        """The upstream component's config, rebuilt from its stored metadata."""
+        info = self.upstream[role]
+        return components.from_payload(info["typeid"], info["config"])
 
 
 class ComponentConfig(BaseModel):

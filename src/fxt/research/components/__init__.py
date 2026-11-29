@@ -13,6 +13,7 @@ To add a component: a new module in its kind's folder, plus one import line in
 that folder's `__init__.py`.
 """
 
-from . import samplers
+from . import side_rules  # before labelers: labelers validate side-rule names
+from . import samplers, labelers
 
-__all__ = ["samplers"]
+__all__ = ["labelers", "samplers", "side_rules"]

@@ -11,6 +11,7 @@ component needs to be declared, identified, wired, validated and stored.
 Components themselves live in `fxt.research.components.<kind>`.
 """
 
+from .cache import CACHE_KEY_TYPE, CacheContext, cache_key
 from .builder import BuildError, BuildResult, DataSource, build, input_keys, plan_key
 from .component import (
     BuildContext,
@@ -45,13 +46,13 @@ from .store import (
 )
 
 __all__ = [
-    "ARTIFACT_KEY_TYPE", "HARNESS_KINDS", "HASH_LEN", "RESEARCH_MODELS", "STAGE_KINDS",
+    "ARTIFACT_KEY_TYPE", "CACHE_KEY_TYPE", "HARNESS_KINDS", "HASH_LEN", "RESEARCH_MODELS", "STAGE_KINDS",
     "ArtifactCollisionError", "ArtifactFileKey", "ArtifactMeta", "ArtifactYearKey", "Bars",
-    "BuildContext", "BuildError", "BuildResult", "CheckRecord", "Column", "ComponentConfig",
+    "BuildContext", "CacheContext", "BuildError", "BuildResult", "CheckRecord", "Column", "ComponentConfig",
     "ComponentError", "ComponentRegistry", "ContractError", "DataSource", "External", "FileRef",
     "HashRuleError", "InputDecl", "InputNotDeclared", "Inputs", "Kind", "Loaded",
     "MetaIntegrityError", "Research", "SymbolKey", "TableContract", "Ticks", "Upstream",
-    "artifact_key", "build", "canonical_json", "check_hash_rules", "component", "components",
+    "artifact_key", "build", "cache_key", "canonical_json", "check_hash_rules", "component", "components",
     "config_hash", "input_keys", "is_hash", "plan_key", "read_artifact", "read_meta",
     "read_metas", "stale_inputs", "write_artifact_set",
 ]

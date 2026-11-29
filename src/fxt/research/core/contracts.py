@@ -39,7 +39,7 @@ class ContractError(ValueError):
 @dataclass(frozen=True)
 class Column:
     name: str
-    dtype: pl.DataType | type[pl.DataType]
+    dtype: pl.DataType | type[pl.DataType] | None   # None = any dtype (checked by the kind)
     nullable: bool = False
     description: str = ""
 
@@ -79,7 +79,7 @@ class TableContract:
         return {
             "name": self.name,
             "columns": [
-                {"name": c.name, "dtype": str(c.dtype), "nullable": c.nullable,
+                {"name": c.name, "dtype": "any" if c.dtype is None else str(c.dtype), "nullable": c.nullable,
                  "builder": c.name in self.builder_columns, "description": c.description}
                 for c in self.columns
             ],
@@ -113,7 +113,7 @@ class TableContract:
         bad_types = [
             f"{c.name}: {df.schema[c.name]} != {c.dtype}"
             for c in self.columns
-            if not _dtype_matches(df.schema[c.name], c.dtype)
+            if c.dtype is not None and not _dtype_matches(df.schema[c.name], c.dtype)
         ]
         records.append(_rec("dtypes", not bad_types, "; ".join(bad_types)))
 

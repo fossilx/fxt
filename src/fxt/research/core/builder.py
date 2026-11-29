@@ -29,6 +29,7 @@ from typing import Literal, Protocol
 
 import polars as pl
 
+from .cache import CacheContext
 from .component import BuildContext, ComponentConfig, ComponentError
 from .hashing import artifact_key, is_hash
 from .inputs import InputDecl, Inputs, Loaded, Upstream
@@ -74,6 +75,7 @@ class BuildResult:
     rows: int
     status: Literal["built", "rebuilt", "reused"]
     stale: tuple[FileRef, ...] = field(default=())
+    cache: tuple[tuple[str, str], ...] = field(default=())   # (name, hit|miss) per cached() call
 
 
 def _stage_config(cfg: ComponentConfig) -> None:
@@ -129,6 +131,12 @@ def build(
     key = artifact_key(chash, keys)
 
     # --- reuse -----------------------------------------------------------------------------
+    def current(ref: FileRef) -> str | None:
+        if ref.root == "research":
+            p = research.root / ref.path
+            return research.sha256(p) if p.exists() else None
+        return source.sha256(ref)
+
     existing = read_metas(research, cfg.kind, key, ds)
     status: Literal["built", "rebuilt", "reused"] = "built"
     stale: list[FileRef] = []
@@ -139,12 +147,6 @@ def build(
                 f"key={key} for {ds.symbol} holds a file for {m.typeid} key={m.artifact_key} "
                 "with a different identity")
     if existing:
-        def current(ref: FileRef) -> str | None:
-            if ref.root == "research":
-                p = research.root / ref.path
-                return research.sha256(p) if p.exists() else None
-            return source.sha256(ref)
-
         seen: set[tuple[str, str]] = set()
         for m in existing:
             for ref in stale_inputs(m, current):
@@ -159,17 +161,27 @@ def build(
 
     # --- run -------------------------------------------------------------------------------
     loaders = {}
+    upstream_info: dict[str, dict] = {}
+    upstream_years: dict[str, tuple[int, ...]] = {}
     for d in cfg.requires():
         if isinstance(d, Upstream):
+            metas = read_metas(research, d.kind, upstream[d.role], ds)
+            if not metas:
+                raise BuildError(f"upstream {d.role} ({d.kind.value} key={upstream[d.role]}) isn't "
+                                 f"built for {ds}")
+            upstream_info[d.role] = {"typeid": metas[0].typeid, "config": metas[0].config,
+                                     "artifact_key": metas[0].artifact_key}
+            upstream_years[d.role] = tuple(sorted({m.year for m in metas if m.year is not None}))
             loaders[d.role] = _upstream_loader(research, d, upstream[d.role], ds)
         else:
             loaders[d.role] = _data_loader(source, d, ds)
-    inputs = Inputs(loaders)
+    inputs = Inputs(loaders, cache=CacheContext(research, cfg.kind, ds, keys, current),
+                    upstream_years=upstream_years)
 
     out = cfg.run(inputs)
     contract.check_output(out)
     ctx = BuildContext(source=ds.source, market=ds.market, symbol=ds.symbol,
-                       config_hash=chash, artifact_key=key)
+                       config_hash=chash, artifact_key=key, upstream=upstream_info)
     out = cfg.finalize(out, ctx)
     out, checks = contract.validate(out)
 
@@ -197,7 +209,7 @@ def build(
 
     paths = write_artifact_set(research, parts)
     return BuildResult(cfg.kind.value, cfg.typeid(), chash, key, ds, tuple(paths), out.height,
-                       status, tuple(stale))
+                       status, tuple(stale), tuple(inputs.cache_events))
 
 
 def _upstream_loader(research: Research, decl: Upstream, key: str, ds: SymbolKey):
