@@ -116,25 +116,37 @@ def _(SYMBOL, h1, m1, mo):
 
 
 @app.cell
-def _(h1, mo, timedelta):
-    _first = h1["time"].min().date()
-    _last = h1["time"].max().date()
+def _(mo):
+    # independent of the data, so switching data doesn't reset them
     h_slider = mo.ui.slider(1.5, 6.0, step=0.5, value=3.0, label="CUSUM h", show_value=True)
     k_slider = mo.ui.slider(0.25, 3.0, step=0.25, value=1.0, label="barrier k", show_value=True)
     n_slider = mo.ui.slider(12, 120, step=12, value=48, label="vertical N (hours)", show_value=True)
     side_radio = mo.ui.radio(options=["follow", "fade"], value="follow", label="side rule", inline=True)
+    clip_switch = mo.ui.switch(label="clip boxes at exit", value=False)
+    bands_switch = mo.ui.switch(label="show bands", value=True)
+    return bands_switch, clip_switch, h_slider, k_slider, n_slider, side_radio
+
+
+@app.cell
+def _(h1, mo, timedelta):
+    # the window's range comes from the data, so it's (re)made with it
+    _first = h1["time"].min().date()
+    _last = h1["time"].max().date()
     window = mo.ui.date_range(start=_first, stop=_last,
                               value=(min(_first + timedelta(days=7), _last), min(_first + timedelta(days=12), _last)),
                               label="plot window")
-    clip_switch = mo.ui.switch(label="clip boxes at exit", value=False)
-    bands_switch = mo.ui.switch(label="show bands", value=True)
+    return (window,)
+
+
+@app.cell
+def _(bands_switch, clip_switch, h_slider, k_slider, mo, n_slider, side_radio, window):
     mo.vstack([
         mo.md("### Controls"),
         mo.hstack([h_slider, k_slider, n_slider], justify="start", gap=2),
         mo.hstack([side_radio, window], justify="start", gap=2),
         mo.hstack([clip_switch, bands_switch], justify="start", gap=2),
     ])
-    return bands_switch, clip_switch, h_slider, k_slider, n_slider, side_radio, window
+    return
 
 
 @app.cell

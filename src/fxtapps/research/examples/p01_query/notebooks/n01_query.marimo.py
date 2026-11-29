@@ -1,16 +1,3 @@
-"""
-TODO: FIX THIS NOTEBOOK
-
-for some reason it didnt aork when i hit query button
-
-it worked if i didntmess with the form settings, but if i changed anything
-it thr cell after it thought the value of `run.value` was falsy
-
-
-
-
-"""
-
 import marimo
 
 __generated_with = "0.26.0"
@@ -139,9 +126,16 @@ def _(interval, lake, layers_for, market, mo, source, symbols, years):
         if years.value else []
     )
     layer = mo.ui.dropdown(options=_opts, value=_opts[0] if _opts else None, label="layer")
+    return (layer,)
+
+
+@app.cell
+def _(mo):
+    # in a cell of their own: a widget created in a cell that depends on the pickers is
+    # recreated (value reset) whenever a picker changes, and a fresh run button reads False
     limit = mo.ui.number(start=0, stop=10_000_000, step=500, value=1000, label="rows (0 = no limit)")
     run = mo.ui.run_button(label="Query")
-    return layer, limit, run
+    return limit, run
 
 
 @app.cell

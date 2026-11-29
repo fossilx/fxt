@@ -152,20 +152,32 @@ def _(LakeSelection, interval, lake, market, mo, pl, source, symbol, years):
 
 
 @app.cell
-def _(bars, mo, timedelta):
-    _first, _last = bars["time"].min().date(), bars["time"].max().date()
+def _(mo):
+    # independent of the data, so changing the selection doesn't reset them
     h = mo.ui.slider(1.0, 6.0, step=0.25, value=3.0, label="threshold h", show_value=True)
     vol_span = mo.ui.slider(6, 120, step=6, value=24, label="vol span (bars)", show_value=True)
     vol_warmup = mo.ui.slider(0, 120, step=6, value=24, label="vol warmup (bars)", show_value=True)
+    return h, vol_span, vol_warmup
+
+
+@app.cell
+def _(bars, mo, timedelta):
+    # the window's range comes from the data, so it's (re)made with it
+    _first, _last = bars["time"].min().date(), bars["time"].max().date()
     window = mo.ui.date_range(
         start=_first, stop=_last, value=(_first, min(_first + timedelta(days=13), _last)), label="plot window"
     )
+    return (window,)
+
+
+@app.cell
+def _(h, mo, vol_span, vol_warmup, window):
     mo.vstack([
         mo.md("### CUSUM settings"),
         mo.hstack([h, vol_span, vol_warmup], justify="start", gap=2),
         window,
     ])
-    return h, vol_span, vol_warmup, window
+    return
 
 
 @app.cell
