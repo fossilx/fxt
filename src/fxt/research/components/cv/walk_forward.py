@@ -10,11 +10,14 @@ cv/walk_forward@1: expanding window, one test block per calendar year of t0.
 
     test year y   usable rows with t0 in year y
     train         usable rows with t0 before year y whose life ends by the test
-                  block's first life_start (purge, on the business clock)
+                  block's first life_start (purge, on the business clock). With
+                  several symbols (a pooled dataset) each symbol is purged against
+                  its own test block, since each has its own clock
     lockbox       rows with t0 in lockbox_year or later are never used
 
 The first test year is `first_test_year`, or the first year with at least
-`min_train_years` of data before it.
+`min_train_years` of data before it. A year with no training rows yet (data
+starting after `first_test_year`) is skipped.
 """
 
 from __future__ import annotations
@@ -52,11 +55,17 @@ def split(dataset, cfg: WalkForward) -> list[Fold]:
     first = cfg.first_test_year if cfg.first_test_year is not None else years[0] + cfg.min_train_years
     pos, year = f["_pos"].to_numpy(), f["_year"].to_numpy()
     start, end = f["life_start"].to_numpy(), f["life_end"].to_numpy()
+    sym = f["symbol"].to_numpy()
     folds = []
     for y in (y for y in years if y >= first):
         test = year == y
-        boundary = start[test].min()
         before = year < y
-        keep = before & (end <= boundary)
+        tested = np.unique(sym[test])
+        keep = before & ~np.isin(sym, tested)        # symbols not in this test year: nothing to leak into
+        for s in tested:
+            mine = sym == s
+            keep |= before & mine & (end <= start[test & mine].min())
+        if not keep.any():                           # nothing to train on yet (data starts later)
+            continue
         folds.append(Fold(len(folds), str(y), pos[keep], pos[test], int((before & ~keep).sum())))
     return folds

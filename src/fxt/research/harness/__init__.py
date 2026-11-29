@@ -16,9 +16,9 @@ cost with a `backtest`. In memory; works the same from previews or stored artifa
     ev.summary()
 """
 
-from .dataset import QUOTE_COLUMNS, Dataset, load_dataset, make_dataset, quote_costs
+from .dataset import QUOTE_COLUMNS, Dataset, concat_datasets, load_dataset, make_dataset, quote_costs
 from .evaluate import Evaluation, check_compatible, evaluate
 from .metrics import classifier_metrics, daily_pnl, trading_metrics, weighted_auc
 
-__all__ = ["QUOTE_COLUMNS", "Dataset", "Evaluation", "check_compatible", "classifier_metrics", "daily_pnl",
+__all__ = ["QUOTE_COLUMNS", "Dataset", "concat_datasets", "Evaluation", "check_compatible", "classifier_metrics", "daily_pnl",
            "evaluate", "load_dataset", "make_dataset", "quote_costs", "trading_metrics", "weighted_auc"]

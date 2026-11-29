@@ -21,7 +21,7 @@ in memory with `preview()`, and how config hashes / artifact keys chain.
 #!--------------------------------------------------------------------------------(80)
 from __future__ import annotations
 
-from fxt.research_v1.paths import DataDir, project_from_module
+from fxt.research.scopes import DataDir, project_from_module
 
 from ..common import GROUP
 

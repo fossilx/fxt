@@ -39,6 +39,7 @@ def test_walk_forward_options(ds):
     assert [f.label for f in WalkForward(lockbox_year=2021).folds(ds)] == ["2019", "2020"]
     assert [f.label for f in WalkForward(first_test_year=2021).folds(ds)] == ["2021"]
     assert [f.label for f in WalkForward(min_train_years=2).folds(ds)] == ["2020", "2021"]
+    assert [f.label for f in WalkForward(first_test_year=2016).folds(ds)] == ["2019", "2020", "2021"]
 
 
 # --- models -----------------------------------------------------------------------------------

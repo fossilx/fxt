@@ -14,6 +14,12 @@ layout, so adding a project needs no registration here:
     pixi run research list
     pixi run research <group> <project> [ARGS...]
     pixi run research examples p00_template --help
+
+Declared experiments (fxt.research.pipeline), for any project:
+
+    pixi run research experiment plan SPEC.toml --project <group>/<project>
+    pixi run research experiment run  SPEC.toml --project <group>/<project> [--lockbox] [--notes ...]
+    pixi run research experiment runs --project <group>/<project> [--experiment NAME]
 """
 
 
@@ -116,6 +122,86 @@ def list_projects():
         for pid in projects:
             table.add_row(group, pid, str(Project(group, pid).paths().root))
     console.print(table)
+
+
+#!================================================================================(80)
+#! experiments
+#!--------------------------------------------------------------------------------(80)
+def _project_paths(project: str):
+    from fxt.research.scopes import Project
+    group, _, pid = project.partition("/")
+    if not pid:
+        raise click.BadParameter("use <group>/<project>", param_hint="--project")
+    return Project(group, pid).paths()
+
+
+def _print_frame(df, title: str) -> None:
+    table = Table(title=title, title_justify="left")
+    for c in df.columns:
+        table.add_column(c)
+    for row in df.iter_rows():
+        table.add_row(*[f"{v:.4g}" if isinstance(v, float) else str(v) for v in row])
+    console.print(table)
+
+
+@cli.group("experiment")
+def experiment():
+    """ Declared experiments: plan, run (recorded as a trial), list runs. """
+
+
+_spec_arg = click.argument("spec", type=click.Path(exists=True, dir_okay=False))
+_project_opt = click.option("--project", required=True, help="<group>/<project>: where the run is recorded")
+
+
+@experiment.command("plan")
+@_spec_arg
+@_project_opt
+def experiment_plan(spec, project):
+    """ What the experiment would build (and what's already built). Builds nothing. """
+    from fxt.research.core import Research
+    from fxt.research.pipeline import ExperimentSpec, plan
+    from fxt.research.sources import LakeSource
+    from fxt.services import get_lake
+
+    s = ExperimentSpec.from_toml(spec)
+    paths = _project_paths(project)
+    p = plan(s, Research(paths.research), LakeSource(get_lake()))
+    _print_frame(p.table().drop("upstream"), f"{s.name} · {s.strategy_id} · spec {s.spec_hash()}")
+    console.print(f"{len(p.missing())} of {len(p.steps)} artifacts to build, into {paths.research}")
+
+
+@experiment.command("run")
+@_spec_arg
+@_project_opt
+@click.option("--lockbox", is_flag=True, help="evaluate on the lockbox year: one look per strategy, ever")
+@click.option("--notes", default="", help="stored with the run")
+def experiment_run(spec, project, lockbox, notes):
+    """ Build what's missing, evaluate, record the run (a trial). """
+    from fxt.research.pipeline import ExperimentSpec, run_experiment
+
+    s = ExperimentSpec.from_toml(spec)
+    paths = _project_paths(project)
+    if lockbox and not click.confirm(f"Use {s.strategy_id}'s one lockbox look?", default=False):
+        raise SystemExit(1)
+    r = run_experiment(s, paths, lockbox=lockbox, notes=notes)
+    built = sum(b.status != "reused" for b in r.builds)
+    console.print(f"run [bold]{r.run_id}[/] · built {built}, reused {len(r.builds) - built}")
+    cols = [c for c in ("label", "clf_auc", "n_trades", "gross_bp", "cost_bp", "net_bp", "sharpe_ann")
+            if c in r.evaluation.summary().columns]
+    _print_frame(r.evaluation.summary().select(cols), s.name)
+    console.print(", ".join(f"{k} {v:.4g}" for k, v in r.stats.items()))
+
+
+@experiment.command("runs")
+@_project_opt
+@click.option("--experiment", "name", default=None, help="only this experiment")
+def experiment_runs(project, name):
+    """ Recorded runs of a project, with headline metrics. """
+    from fxt.research.registry import Registry
+    paths = _project_paths(project)
+    cols = ["run_id", "experiment", "status", "purpose", "is_lockbox", "n_trades", "net_bp", "sharpe_ann",
+            "clf_auc", "dsr", "n_trials"]
+    _print_frame(Registry(paths.experiments_db).runs(name).select(cols), f"runs · {project}")
 
 
 #!================================================================================(80)

@@ -10,7 +10,9 @@ Model inputs (`model_inputs`): the dataset's feature columns, with **signed**
 features entered as `side × value` when `side_inputs = "aligned"` (labels are
 side-adjusted, so "price ran up before a long" and "before a short" must look
 different), plus a `side` column. Missing values stay NaN; each model decides
-how to handle them.
+how to handle them. A pooled dataset (several symbols) adds one 0/1 column per
+symbol after the first (alphabetical), `symbol=<SYMBOL>`, so a model can learn
+a per-pair level while sharing everything else.
 """
 
 from __future__ import annotations
@@ -68,6 +70,9 @@ def model_inputs(dataset: Dataset, rows: np.ndarray, cfg: ModelConfig) -> tuple[
         names.append(name)
     cols.append(side)
     names.append("side")
+    for s in dataset.symbols[1:]:
+        cols.append((f["symbol"] == s).cast(pl.Float64).to_numpy())
+        names.append(f"symbol={s}")
     X = np.column_stack(cols) if cols else np.zeros((len(rows), 0))
     return X.astype(np.float64), tuple(names)
 

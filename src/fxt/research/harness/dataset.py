@@ -49,7 +49,7 @@ from fxt.research.core import (
     read_metas,
 )
 
-__all__ = ["QUOTE_COLUMNS", "Dataset", "load_dataset", "make_dataset", "quote_costs"]
+__all__ = ["QUOTE_COLUMNS", "Dataset", "concat_datasets", "load_dataset", "make_dataset", "quote_costs"]
 
 QUOTE_COLUMNS = ("time", "mid_close", "bid_close", "ask_close", "spread_mean")
 LABEL_COLUMNS = ("event_id", "symbol", "strategy_id", "t0", "t1", "side", "ret", "target", "status")
@@ -69,6 +69,10 @@ class Dataset:
     def usable(self) -> pl.Series:
         """ Rows a model can train/test on: label ok and weighted. """
         return (self.frame["status"] == "ok") & self.frame["weight"].is_not_null()
+
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        return tuple(sorted(self.frame["symbol"].unique().to_list()))
 
     @property
     def strategy_id(self) -> str:
@@ -176,3 +180,22 @@ def load_dataset(research: Research, source: DataSource, ds: SymbolKey, *, label
                         _stored(research, Kind.WEIGHTING, weights, ds),
                         [_stored(research, Kind.FEATURE_GROUP, k, ds) for k in features],
                         quotes=quotes, quote_interval=quote_interval)
+
+
+def concat_datasets(parts: Sequence[Dataset]) -> Dataset:
+    """ One pooled dataset from per-symbol datasets built with the same configs. """
+    if not parts:
+        raise ValueError("no datasets")
+    first = parts[0]
+    hashes = {r: c.config_hash() for r, c in first.configs.items()}
+    for p in parts[1:]:
+        if (p.features, p.signed, p.target_kind, p.classes) != (first.features, first.signed,
+                                                                first.target_kind, first.classes):
+            raise ValueError("datasets differ in features or target; pool only identical configs")
+        if {r: c.config_hash() for r, c in p.configs.items()} != hashes:
+            raise ValueError("datasets were built from different component configs")
+    syms = [s for p in parts for s in p.symbols]
+    if len(set(syms)) != len(syms):
+        raise ValueError(f"a symbol appears in more than one dataset: {syms}")
+    frame = pl.concat([p.frame for p in parts], how="diagonal_relaxed").sort("t0", "symbol", "event_id")
+    return Dataset(frame, first.features, first.signed, first.target_kind, first.classes, dict(first.configs))

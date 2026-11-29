@@ -163,3 +163,9 @@ def make_hourly_ohlc(start: datetime, hours: int, seed: int = 5, vol: float = 0.
 def hourly_years():
     """ ~4 years of weekday hourly OHLC + quotes (2018–2021). """
     return make_hourly_ohlc(datetime(2018, 1, 1, tzinfo=UTC), 4 * 52 * 5 * 24)
+
+
+@pytest.fixture(scope="session")
+def ohlc_maker():
+    """ `make_hourly_ohlc` as a fixture. """
+    return make_hourly_ohlc
