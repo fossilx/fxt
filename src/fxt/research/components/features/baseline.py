@@ -123,8 +123,6 @@ def compute(inputs: Inputs, cfg: BaselineFeatures) -> pl.DataFrame:
         exprs += [pl.col("bar_time").dt.hour().cast(pl.Int64).alias("hour_utc"),
                   pl.col("bar_time").dt.weekday().cast(pl.Int64).alias("dow_utc")]
     return df.select("bar_time", *exprs)
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+
+

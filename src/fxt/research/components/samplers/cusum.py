@@ -95,8 +95,5 @@ def detect(inputs: Inputs, cfg: CusumSampler) -> pl.DataFrame:
     bars = cfg.bars(inputs)
     fired = cusum_trace(bars, cfg).filter(pl.col("direction") != 0).select("t", "direction", "ret", "z", "vol")
     return events_from_fires(fired, bars, cfg.price)
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+

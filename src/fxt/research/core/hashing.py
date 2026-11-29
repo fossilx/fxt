@@ -118,8 +118,4 @@ def _check_type(tp: Any, where: str, seen: set[type]) -> None:
             _check_type(a, where, seen)
     if isinstance(tp, type) and issubclass(tp, BaseModel):
         _check_model(tp, seen)
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+

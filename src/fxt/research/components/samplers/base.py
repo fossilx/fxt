@@ -146,8 +146,5 @@ def events_from_fires(fired: pl.DataFrame, bars: pl.DataFrame, price: str) -> pl
         .sort("t")
         .select(pl.col("t").alias("t0"), pl.col("direction").cast(pl.Int8), "price_t0", *extras)
     )
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+

@@ -149,8 +149,6 @@ class LabelerConfig(ComponentConfig):
 
     def partition_years(self, inputs: Inputs) -> set[int]:
         return set(inputs.upstream_years.get("events", ()))
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+
+    

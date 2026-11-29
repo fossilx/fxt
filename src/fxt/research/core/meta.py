@@ -133,8 +133,5 @@ class ArtifactMeta(VersionedModel):
                 if isinstance(inner, MetaIntegrityError):
                     raise inner from None
             raise
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+

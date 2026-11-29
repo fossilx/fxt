@@ -72,8 +72,5 @@ def features_at(rows: pl.DataFrame, wide: pl.DataFrame, *, time_col: str = "t0",
     joined = left.join_asof(right, left_on=time_col, right_on="feature_time", by="symbol",
                             strategy="backward", tolerance=tolerance, check_sortedness=False)
     return joined.sort("_row").drop("_row")
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+

@@ -214,8 +214,5 @@ class FeatureGroupConfig(ComponentConfig):
         long = pl.concat(parts, how="vertical") if parts else pl.DataFrame()
         return (long.with_columns(pl.lit(ctx.symbol, dtype=pl.String).alias("symbol"))
                 .sort("bar_time", "name"))
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
+

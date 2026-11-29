@@ -51,6 +51,11 @@ if TYPE_CHECKING:
 __all__ = ["LakeDataError", "LakeSource"]
 
 
+
+
+#!================================================================================(80)
+#! data lake
+#!--------------------------------------------------------------------------------(80)
 class LakeDataError(RuntimeError):
     """ Lake data a build needs is missing, of the wrong format, or failed its checks. """
 
@@ -120,8 +125,4 @@ class LakeSource:
             return None
         path = self.lake.root / ref.path
         return self._sha256(path) if path.exists() else None
-#=================================================================================(80)
-#
-#   fxt ;D
-#
-#=================================================================================(80)
+
