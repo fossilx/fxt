@@ -63,7 +63,7 @@ jupyter/.jupyter/serverconfig/
 #jupterlab-myst
 
 
-#! RE: RESEARCH RUNS (see fxt.research.paths)
+#! RE: RESEARCH RUNS (see fxt.research_v1_v1.paths)
 # datasets and run outputs stay local; the .db files are tracked for now
 runs/**/data/
 runs/**/artifacts/

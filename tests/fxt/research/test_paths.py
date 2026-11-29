@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from fxt.data.paths import Lake
-from fxt.research.paths import (
+from fxt.research_v1.paths import (
     DataDir,
     Group,
     Project,
@@ -97,7 +97,7 @@ def test_from_module():
         group_from_module("fxtapps.research.examples.p00_template")   # groups declare in common/
     with pytest.raises(ValueError):
         project_from_module("fxtapps.research.other.p00_template", group=GROUP)
-    for bad in ("fxtapps.research.examples", "fxt.research.paths", "fxtapps.ingest.cli"):
+    for bad in ("fxtapps.research.examples", "fxt.research_v1.paths", "fxtapps.ingest.cli"):
         with pytest.raises(ValueError):
             project_from_module(bad)
 
@@ -110,7 +110,7 @@ def test_bad_run_ids(tmp_path: Path, run_id: str):
 
 #! ---- partitioned declared dirs -----------------------------------------------
 from fxt.data.paths import LakeKey  # noqa: E402
-from fxt.research.paths import FeatureKey  # noqa: E402
+from fxt.research_v1.paths import FeatureKey  # noqa: E402
 
 KEYED = Group("examples", {"features": DataDir("f", key=FeatureKey), "notes": DataDir()})
 

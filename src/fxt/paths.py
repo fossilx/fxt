@@ -123,7 +123,7 @@ class PathSettings(BaseModel):
         ├── jupyter/
         │   > currently a placeholder should I wish to add jupyter later
         │
-        ├── runs/                       research data, see fxt.research.paths
+        ├── runs/                       research data, see fxt.research_v1.paths
         │   ├── <group>/                same slugs as fxtapps/research/<group>/...
         │   │   ├── common/data/        group scope: lake/ (data/lake layout) + declared dirs
         │   │   ╰── <project>/

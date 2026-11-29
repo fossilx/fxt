@@ -7,7 +7,7 @@
 research group `examples`: shared code + the group declaration
 
 Code used by more than one project in this group. If another group starts
-needing it, promote it to `fxt.research`.
+needing it, promote it to `fxt.research_v1`.
 
 `GROUP` declares the custom data dirs of the group's shared data scope,
 runs/examples/common/data/ (its `lake/` always exists and needs no declaring).
@@ -18,7 +18,7 @@ runs/examples/common/data/ (its `lake/` always exists and needs no declaring).
 #!--------------------------------------------------------------------------------(80)
 from __future__ import annotations
 
-from fxt.research.paths import DataDir, FeatureKey, group_from_module
+from fxt.research_v1.paths import DataDir, FeatureKey, group_from_module
 
 __all__ = ["GROUP", "banner"]
 

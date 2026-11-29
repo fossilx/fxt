@@ -13,8 +13,8 @@ def _():
     import polars as pl
     from plotly.subplots import make_subplots
 
-    from fxt.research.plotting import COLORS, add_event_markers, add_price, gap_breaks, with_close_time
-    from fxt.research.samplers import CUSUMSampler
+    from fxt.research_v1.plotting import COLORS, add_event_markers, add_price, gap_breaks, with_close_time
+    from fxt.research_v1.samplers import CUSUMSampler
     from fxt.services import get_lake
     from fxtapps.research.examples.common.lake import LakeSelection, choices
     from fxtapps.research.examples.p02_cusum import PROJECT

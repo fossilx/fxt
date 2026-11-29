@@ -94,7 +94,7 @@ def test_query_cli(lake, monkeypatch):
 
 
 def test_cusum_trace_matches_sample():
-    from fxt.research.samplers import CUSUMSampler
+    from fxt.research_v1.samplers import CUSUMSampler
     bars = _bars(2024, n=600, seed=3)
     s = CUSUMSampler(h=2.0)
     ev = s.sample(bars).frame

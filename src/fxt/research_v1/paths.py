@@ -4,7 +4,7 @@
 #
 #=================================================================================(80)
 """
-`fxt.research.paths`
+`fxt.research_v1.paths`
 
 Where research data lives. Code and data use the same two slugs:
 

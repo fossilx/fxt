@@ -43,7 +43,7 @@ def get_lake() -> Lake:
 #!================================================================================(80)
 #! for: research tables
 #!--------------------------------------------------------------------------------(80)
-# from fxt.research import Research
+# from fxt.research_v1 import Research
 
 # @lru_cache
 # def get_research() -> Research:
@@ -59,7 +59,7 @@ def get_lake() -> Lake:
 #     """ The experiment registry (data/experiments.db), created on first use.
 #         Not cached: each caller gets its own connection.
 #     """
-#     from fxt.research.registry import Registry
+#     from fxt.research_v1.registry import Registry
 #     return Registry(get_settings().paths.experiments)
 # #
 

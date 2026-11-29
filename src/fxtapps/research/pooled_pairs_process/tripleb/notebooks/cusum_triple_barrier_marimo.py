@@ -13,9 +13,9 @@ def _():
     import plotly.graph_objects as go
     import polars as pl
 
-    from fxt.research import plotting
-    from fxt.research.labelers import TripleBarrierLabeler
-    from fxt.research.samplers import CUSUMSampler
+    from fxt.research_v1 import plotting
+    from fxt.research_v1.labelers import TripleBarrierLabeler
+    from fxt.research_v1.samplers import CUSUMSampler
 
     UTC = timezone.utc
     return (

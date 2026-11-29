@@ -41,7 +41,7 @@ sorted(p.name for p in scratch.iterdir())
 
 # %%
 from fxt.data.paths import LakeKey
-from fxt.research.paths import FeatureKey
+from fxt.research_v1.paths import FeatureKey
 
 features = paths.common.partitioned("features")
 lake_key = LakeKey(source="dukascopy", market="forex", symbol="EURJPY", interval="1HOUR", year=2020)

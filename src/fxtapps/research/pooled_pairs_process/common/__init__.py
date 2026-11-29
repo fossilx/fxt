@@ -8,7 +8,7 @@ research group `pooled_pairs_process`: shared code + the group declaration
 """
 from __future__ import annotations
 
-from fxt.research.paths import DataDir, FeatureKey, group_from_module
+from fxt.research_v1.paths import DataDir, FeatureKey, group_from_module
 
 __all__ = ["GROUP"]
 

@@ -23,12 +23,12 @@ No CLI: everything happens in the notebook.
 ## Code
 
 - `notebooks/n01_cusum.marimo.py`
-- library: `fxt.research.samplers` (`CUSUMSampler.sample()` for events, `.trace()` for the per-bar sums)
+- library: `fxt.research_v1.samplers` (`CUSUMSampler.sample()` for events, `.trace()` for the per-bar sums)
 - shared with the other examples: `examples/common/lake.py`
 
 ## Next
 
-`p03_triple_barrier`: label these events (`fxt.research.labelers.TripleBarrierLabeler`).
+`p03_triple_barrier`: label these events (`fxt.research_v1.labelers.TripleBarrierLabeler`).
 
 ## Log
 
