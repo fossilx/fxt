@@ -81,6 +81,17 @@ def test_spec_errors(spec, change, match):
         with_(spec, **change)
 
 
+def test_spec_with_a_training_window(spec, tmp_path):
+    p = tmp_path / "rolling.toml"
+    p.write_text(TOML.replace('params = { lockbox_year = 2021 }',
+                              'params = { lockbox_year = 2021, window = { type = "rolling", years = 2 } }'))
+    rolling = ExperimentSpec.from_toml(p)
+    assert rolling.configs()["cv"].window.years == 2
+    assert rolling.spec_hash() != spec.spec_hash() and rolling.strategy_id == spec.strategy_id
+    again = with_(spec, cv=ComponentRef.of(rolling.configs()["cv"]).model_dump())
+    assert again.spec_hash() == rolling.spec_hash()
+
+
 def test_component_ref_pins_versions():
     ref = ComponentRef.of(LogisticModel(l2=0.1))
     assert ref.type == "model/logistic@1" and ref.resolve().l2 == 0.1

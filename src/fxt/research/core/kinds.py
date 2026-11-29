@@ -16,6 +16,7 @@ class Kind(StrEnum):
     MODEL = "model"
     SIZER = "sizer"
     CV = "cv"
+    TRAIN_WINDOW = "train_window"
     BACKTEST = "backtest"
     EXIT = "exit"
 

@@ -15,7 +15,8 @@ One run = one trial:
 
 1. **Lockbox** (`lockbox=True`): the strategy's one look is recorded in the global
    ledger *before* anything runs; a second look raises. The evaluation trains on
-   every development year and tests the lockbox year only. Needs a `cv` with
+   the development years the cv's training window allows (all of them for an
+   expanding window) and tests the lockbox year only. Needs a `cv` with
    `lockbox_year`.
 2. **Record** the run (`running`) with every config by role, in the project's
    `experiments.db`.
@@ -93,7 +94,7 @@ def _lockbox_cv(cv) -> WalkForward:
     if not isinstance(cv, WalkForward) or cv.lockbox_year is None:
         raise ValueError("a lockbox run needs cv/walk_forward with lockbox_year set")
     y = cv.lockbox_year
-    return WalkForward(first_test_year=y, lockbox_year=y + 1)
+    return WalkForward(first_test_year=y, lockbox_year=y + 1, window=cv.window)
 
 
 def run_experiment(

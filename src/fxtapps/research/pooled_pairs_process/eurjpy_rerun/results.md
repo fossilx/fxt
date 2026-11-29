@@ -1,10 +1,10 @@
 ---
 title: EURJPY Rerun on fxt.research — Results
-purpose: Read-out of the EURJPY baseline (ML pipeline spec v3 §9.5) rerun on the new fxt.research system — does the new system reproduce the earlier numbers, and does the GBM result hold up?
-version: 1.1
+purpose: Read-out of the EURJPY baseline (ML pipeline spec v3 §9.5) rerun on the new fxt.research system — does the new system reproduce the earlier numbers, and does the GBM result hold up? Also records the training-window trial and its reading, fixed before it runs.
+version: 1.2
 last_modified: 2026-11-28
-status: final
-related: 2026-11-09-ml-pipeline-spec-v3.md §9.5, claude/2026-11-28-component-contract-spec.md §17, claude/2026-11-23-jpy-cross-test-results.md, project pooled_pairs_process/eurjpy_rerun (README, notebook n01_rerun)
+status: active — v1.1 results final; training-window trial (`gbm_rolling4y.toml`) specified, not yet run
+related: 2026-11-09-ml-pipeline-spec-v3.md §9.5, claude/2026-11-28-component-contract-spec.md §14, §17, claude/2026-11-23-jpy-cross-test-results.md, project pooled_pairs_process/eurjpy_rerun (README, notebooks n01_rerun, n02_training_window)
 ---
 
 # EURJPY Rerun on fxt.research — Results
@@ -15,6 +15,7 @@ related: 2026-11-09-ml-pipeline-spec-v3.md §9.5, claude/2026-11-28-component-co
 |---|---|---|
 | 1.0 | 2026-11-28 | Control and GBM runs, comparison with the earlier run, reading. |
 | 1.1 | 2026-11-28 | Random-subset check and kept-vs-dropped by year (notebook §8); GBM not distinguishable from random filtering; selection inverted in 2017–2018. |
+| 1.2 | 2026-11-28 | Training-window trial specified: `gbm_rolling4y.toml` (4-year rolling window, `cv/walk_forward` `window` setting), its reading fixed before the run, notebook n02. No new results yet. |
 
 ## Setup
 
@@ -79,8 +80,29 @@ Random subsets of the control's events, the same size as the GBM's kept set in e
 - **The DSR understates the search.** n_trials is 1 because the new registry starts empty; the real history includes earlier GBM and filter variants on this pair, so the true deflation would be harsher.
 - **Lower result may be features/calibration.** The trend/flow features and Platt calibration are not ported yet; the gap to +0.94 bp can't be attributed until they are.
 
+## Training-window trial (specified 2026-11-28, not yet run)
+
+**Question.** Does the GBM's late improvement come from the expanding window (the 2019–2023 folds trained on 3,514–5,937 rows, the 2017–2018 folds on 2,298 and 2,888) or from the test years themselves?
+
+**Trial.** `gbm_rolling4y.toml` (spec `611c241b7927`, strategy `cusum_h3_follow`): `gbm.toml` with `window = { type = "rolling", years = 4 }` in `[cv]` (cv config `f9b1f773109a`; the expanding cv's hash `3f07feb6c8a4` is unchanged). Every stage is reused (plan: 0 of 4 to build). It counts as a trial: n_trials becomes 2 in the group.
+
+**Why 4 years.** EURJPY data starts in February 2012, so the expanding run's 2016 fold already trained on 2012–2015 (1,719 rows). With 4 years:
+- the 2016 fold is the same in both runs, so the two GBMs must keep exactly the same 2016 events (a correctness check, reported in n02 §2 and §6);
+- every later fold trains on ~2,400 rows (4 × ~600 per year), about what the inverted 2017–2018 folds had.
+
+**Reading, fixed before the run** (n02 §8 computes it):
+
+| 2019–2023 mean kept − dropped, rolling GBM | conclusion |
+|---|---|
+| under half the expanding GBM's (+6.15 bp, the mean of the table above over 2019–2023) | the late improvement comes from the training window |
+| half or more | it comes from the test years (a regime), not the window |
+
+Also reported: net bp and AUC by year, the random-subset check for the rolling GBM, PSR/DSR with n_trials 2.
+
+**Limits.** A rolling window changes two things at once: how much training data a fold has and how old the oldest of it is. A "window" result doesn't say which; telling them apart would take another trial (e.g. a longer rolling window, or the expanding window with older rows down-weighted). One trial, one pair: whichever way it reads, the GBM stays a candidate filter, not a strategy, until it beats random subsets.
+
 ## Next
 
-- Test the training-window hypothesis: rerun the GBM with a fixed-length rolling training window (needs a cv option) as a new trial.
+- Run `gbm_rolling4y.toml` (README step 8) and read it in notebook n02; record the results here (v1.3).
 - Port trend/flow features (second feature group) and calibration, then rerun the GBM as a new trial.
 - Lockbox stays closed.

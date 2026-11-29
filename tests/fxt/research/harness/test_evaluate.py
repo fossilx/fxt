@@ -91,6 +91,10 @@ def test_plots(chain, ds, hourly_years):
             plots.uniqueness_hist(w.frame), plots.folds_timeline(e1), plots.cumulative_pnl([e1, e2]),
             plots.fold_bars({"take all": e1, "logistic": e2}, "net_bp")]
     assert all(isinstance(fig, go.Figure) and len(fig.data) > 0 for fig in figs)
+    cmp = plots.cv_folds(ds, {"expanding": WalkForward(),
+                              "rolling 1y": WalkForward(window={"type": "rolling", "years": 1}).folds(ds)})
+    assert len(cmp.data) == 2 * 2 * 3                                    # train + test, 2 schemes, 3 folds
+    assert list(cmp.layout.yaxis.categoryarray)[:2] == ["2019 · expanding", "2019 · rolling 1y"]
 
 
 def test_v1_style_figures(chain, hourly_years):

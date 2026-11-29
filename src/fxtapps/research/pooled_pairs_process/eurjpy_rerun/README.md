@@ -1,10 +1,11 @@
 # eurjpy_rerun
 
-Last modified: 2026-11-28 · Version: 1.1
+Last modified: 2026-11-28 · Version: 1.2
 Purpose: rerun the earlier EURJPY baseline (CUSUM h=3 follow, triple barrier
 k=1 N=48, test 2016–2023, lockbox 2024) on `fxt.research`, with the commands
 in order and the files each one creates. v1.1: adds the notebook and the
-first results.
+first results. v1.2: adds the training-window trial (`gbm_rolling4y.toml`)
+and its notebook (`n02`).
 
 ## Prerequisites
 
@@ -38,22 +39,43 @@ pixi run research experiment run $E/gbm.toml --project $P
 
 # 6. both runs side by side
 pixi run research experiment runs --project $P
+
+# 7. the training-window trial: the GBM with a 4-year rolling window; expect "0 of 4"
+pixi run research experiment plan $E/gbm_rolling4y.toml --project $P
+
+# 8. records a second trial (n_trials 2; the DSR deflates both GBMs' search)
+pixi run research experiment run $E/gbm_rolling4y.toml --project $P
 ```
 
 Run the control first: it does the expensive building (the 1MIN touch scan),
 and step 4 is the check that the trial will reuse it. Do **not** pass
 `--lockbox`; that spends the one look at 2024 for this strategy, ever.
 
-## Notebook
+## Notebooks
 
 ```bash
 pixi run -e notebook marimo edit src/fxtapps/research/pooled_pairs_process/eurjpy_rerun/notebooks/n01_rerun.marimo.py
+pixi run -e notebook marimo edit src/fxtapps/research/pooled_pairs_process/eurjpy_rerun/notebooks/n02_training_window.marimo.py
 ```
 
 The same steps as the commands above, each with its values: the two specs and how they
 differ, the plan, the files on disk, the recorded runs, results by year, the comparison with
 the earlier run, a random-subset check of the GBM filter, and conclusions computed from the
 runs. It reads the runs already recorded; the one run button records both experiments again.
+
+`n02_training_window` asks whether the GBM's late improvement comes from its growing training
+window: the two CV schemes' folds on the stored dataset, the rolling trial (its run button
+records one trial), both GBMs by year, kept vs dropped events, a random-subset check, and the
+verdict by the reading fixed in the spec before the run. It checks that the 2016 fold, which
+is the same in both schemes, keeps the same events.
+
+## The training-window trial
+
+In the first GBM run the selection was inverted in 2017–2018 and worked from 2019, while the
+expanding window grew from 1,719 to 5,937 training rows. `gbm_rolling4y.toml` is `gbm.toml`
+with `window = { type = "rolling", years = 4 }` in `[cv]`: the 2016 fold is unchanged (the
+data starts in 2012) and later folds train on ~2,400 rows. If the 2019–2023 mean kept − dropped
+falls to under half the expanding GBM's, the window explains it; otherwise the test years do.
 
 ## Results (2026-11-28)
 
@@ -79,7 +101,9 @@ they should match on any machine with the same code:
 | weights           | `weighting/uniqueness@1`   | `973118a8fb8b` | `6e5697ff80cf` |
 | features.baseline | `feature_group/baseline@1` | `0832b0030262` | `04cfd0fc0f45` |
 
-Spec hashes: `take_all.toml` `03c129372b97`, `gbm.toml` `773527b73cd2`.
+Spec hashes: `take_all.toml` `03c129372b97`, `gbm.toml` `773527b73cd2`,
+`gbm_rolling4y.toml` `611c241b7927`. CV config hashes: expanding `3f07feb6c8a4` (unchanged
+by the window setting), rolling 4y `f9b1f773109a`.
 
 ## Files created
 

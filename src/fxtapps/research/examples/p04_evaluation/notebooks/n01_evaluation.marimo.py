@@ -218,6 +218,37 @@ def _(AbovePriorSizer, GBMModel, LogisticModel, SimpleBacktest, TakeAllModel, Ta
     return (evals,)
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### Training windows
+
+    The walk-forward's `window` setting is a `train_window` component: `expanding` (the default,
+    every earlier year) or `rolling` (a fixed number of years before each test year). Purging
+    happens on top of either. In a spec: `window = { type = "rolling", years = 2 }`.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    window_years = mo.ui.slider(1, 3, value=1, label="rolling window, years")
+    window_years
+    return (window_years,)
+
+
+@app.cell
+def _(AbovePriorSizer, GBMModel, SimpleBacktest, WalkForward, ds, evals, evaluate, mo, plots, window_years):
+    _rolling = WalkForward(window={"type": "rolling", "years": window_years.value})
+    _name = f"gbm, rolling {window_years.value}y"
+    _ev = evaluate(ds, cv=_rolling, model=GBMModel(), sizer=AbovePriorSizer(), backtest=SimpleBacktest())
+    mo.vstack([plots.cv_folds(ds, {"expanding": WalkForward(), f"rolling {window_years.value}y": _rolling}),
+               plots.fold_bars({"gbm, expanding": evals["gbm"], _name: _ev}, "net_bp"),
+               mo.md(f"cv config hashes: expanding `{WalkForward().config_hash()}` · "
+                     f"rolling `{_rolling.config_hash()}`")])
+    return
+
+
 @app.cell
 def _(evals, mo, pl):
     _cols = ["clf_auc", "n_trades", "gross_bp", "cost_bp", "net_bp", "hit_rate", "sharpe_ann", "max_dd_bp"]

@@ -41,11 +41,12 @@ import polars as pl
 from plotly.subplots import make_subplots
 
 if TYPE_CHECKING:
-    from fxt.research.harness import Evaluation
+    from fxt.research.components.cv import CVConfig, Fold
+    from fxt.research.harness import Dataset, Evaluation
 
 __all__ = [
     "COLORS", "add_barrier_bands", "add_barrier_boxes", "add_event_markers", "add_exit_markers", "add_price",
-    "barrier_box", "cumulative_pnl", "cusum_figure", "event_figure", "fold_bars", "folds_timeline", "gap_breaks",
+    "barrier_box", "cumulative_pnl", "cusum_figure", "cv_folds", "event_figure", "fold_bars", "folds_timeline", "gap_breaks",
     "label_outcomes", "labels_figure", "price_events", "price_figure", "uniqueness_hist",
 ]
 
@@ -366,6 +367,36 @@ def folds_timeline(evaluation: Evaluation) -> go.Figure:
     fig.update_yaxes(autorange="reversed", title="test block")
     fig.update_xaxes(type="date")
     return _layout(fig, "walk-forward folds", 60 + 34 * len(evaluation.folds))
+
+
+def cv_folds(dataset: Dataset, schemes: Mapping[str, CVConfig | Iterable[Fold]]) -> go.Figure:
+    """ Several CV schemes on one dataset, fold by fold: training and test spans (by t0).
+        `schemes` maps a name to a CV config or to folds already made, e.g.
+        `{"expanding": WalkForward(), "rolling 2y": WalkForward(window={"type": "rolling", "years": 2})}`. """
+    f = dataset.frame
+    fig = go.Figure()
+    rows: list[str] = []
+    first = True
+    by_name = {n: list(s.folds(dataset) if hasattr(s, "folds") else s) for n, s in schemes.items()}
+    labels = sorted({fold.label for folds in by_name.values() for fold in folds})
+    for label in labels:
+        for name, folds in by_name.items():
+            fold = next((x for x in folds if x.label == label), None)
+            if fold is None:
+                continue
+            y = f"{label} · {name}"
+            rows.append(y)
+            for part, idx in (("train", fold.train), ("test", fold.test)):
+                t = f[idx]["t0"]
+                if t.len():
+                    fig.add_trace(go.Scatter(x=[t.min(), t.max()], y=[y, y], mode="lines",
+                                             line={"width": 12, "color": COLORS[part]}, name=part,
+                                             legendgroup=part, showlegend=first,
+                                             hovertext=f"{name} {label} {part}: {len(idx):,} rows"))
+            first = False
+    fig.update_yaxes(autorange="reversed", categoryorder="array", categoryarray=rows, title="test block · scheme")
+    fig.update_xaxes(type="date")
+    return _layout(fig, "walk-forward folds by scheme", 60 + 26 * len(rows))
 
 
 def _as_dict(evals) -> dict[str, Evaluation]:
