@@ -14,6 +14,6 @@ that folder's `__init__.py`.
 """
 
 from . import side_rules  # before labelers: labelers validate side-rule names
-from . import samplers, labelers
+from . import samplers, labelers, features
 
-__all__ = ["labelers", "samplers", "side_rules"]
+__all__ = ["features", "labelers", "samplers", "side_rules"]
