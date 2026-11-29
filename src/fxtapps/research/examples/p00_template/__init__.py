@@ -39,7 +39,7 @@ Data:  runs/examples/p00_template/        this project (PROJECT.paths().data)
 #!--------------------------------------------------------------------------------(80)
 from __future__ import annotations
 
-from fxt.research_v1.paths import DataDir, project_from_module
+from fxt.research.scopes import DataDir, project_from_module
 
 from ..common import GROUP
 

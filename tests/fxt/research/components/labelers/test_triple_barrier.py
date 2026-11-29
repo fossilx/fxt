@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import polars as pl
 import pytest
 
 from fxt.research.components.labelers import OUTCOME_CLASSES, TripleBarrierLabeler
 from fxt.research.components.samplers import CusumSampler
 from fxt.research.core import Kind, SymbolKey, build, components, plan_key, read_artifact, read_meta
-from fxt.research_v1.labelers import TripleBarrierLabeler as LabelerV1
-from fxt.research_v1.samplers import CUSUMSampler as CusumV1
 
 EURJPY = SymbolKey(source="dukascopy", market="forex", symbol="EURJPY")
+#: research_v1's TripleBarrierLabeler(...).label(...).with_side(...) on the same synthetic bars
+#: (see tests/fxt/research/golden/make_golden.py)
+GOLDEN = Path(__file__).parents[2] / "golden"
 # v1's `ret` is the unsided touch return; v2 keeps it as `touch_ret` (`ret` is side-adjusted)
 COMPARE = ["t0", "touch", "t1", "exit_price", "vol", "upper", "lower", "vertical_time", "side",
            "outcome", "meta_label", "touch_ret", "hours_to_exit"]
@@ -30,20 +33,14 @@ def build_chain(research, source, labeler: TripleBarrierLabeler, sampler: CusumS
     return ev, lab, df
 
 
-def v1_labels(minute, hourly, *, side_rule="follow", timeout_win=False, fine=True, **params):
-    events = CusumV1().sample(hourly, symbol="EURJPY")
-    lab = LabelerV1(**params).label(events, hourly, fine_bars=minute if fine else None)
-    return lab.with_side(side_rule, timeout_positive_is_win=timeout_win).frame
-
-
 # --- registration ----------------------------------------------------------------------------
 
 
 def test_registered_with_v1_defaults():
     assert TripleBarrierLabeler.typeid() == "labeler/triple_barrier@1"
-    cfg, v1 = TripleBarrierLabeler(), LabelerV1()
+    cfg = TripleBarrierLabeler()
     assert (cfg.k, cfg.k_lower, cfg.vertical_bars, cfg.vol_span, cfg.vol_warmup, cfg.price) == (
-        v1.k, v1.k_lower, v1.vertical_bars, v1.vol_span, v1.vol_warmup, v1.price)
+        1.0, None, 48, 24, 24, "mid_close")                                      # v1's defaults
     entry = next(e for e in components.catalog("labeler") if e["name"] == "triple_barrier")
     assert entry["target_kind"] == "binary"
     assert [r["role"] for r in entry["requires"]] == ["events", "bars_1HOUR", "bars_1MIN"]
@@ -62,18 +59,17 @@ def test_validation():
 # --- parity with v1 --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("v2_params", "v1_kwargs"), [
-    ({}, {}),
-    ({"side_rule": "fade"}, {"side_rule": "fade"}),
-    ({"k": 0.5, "vertical_bars": 24}, {"k": 0.5, "vertical_bars": 24}),
-    ({"k_lower": 2.0}, {"k_lower": 2.0}),
-    ({"timeout_positive_is_win": True}, {"timeout_win": True}),
-    ({"scan_interval": None}, {"fine": False}),
+@pytest.mark.parametrize(("golden", "v2_params"), [
+    ("default", {}),
+    ("fade", {"side_rule": "fade"}),
+    ("k05_n24", {"k": 0.5, "vertical_bars": 24}),
+    ("klower2", {"k_lower": 2.0}),
+    ("timeout_win", {"timeout_positive_is_win": True}),
+    ("hourly_scan", {"scan_interval": None}),
 ])
-def test_parity_with_v1(research, lake_source, lake_m1, v2_params, v1_kwargs):
-    minute, hourly = lake_m1
+def test_parity_with_v1(research, lake_source, lake_m1, golden, v2_params):
     _, _, v2 = build_chain(research, lake_source, TripleBarrierLabeler(**v2_params))
-    v1 = v1_labels(minute, hourly, **v1_kwargs).rename({"ret": "touch_ret"})
+    v1 = pl.read_parquet(GOLDEN / f"tb_{golden}.parquet")
     assert v2.height == v1.height > 50
     assert set(v1["touch"]) >= {"upper", "lower", "vertical", "insufficient_data"}
     assert v2.select(COMPARE).equals(v1.select(COMPARE))

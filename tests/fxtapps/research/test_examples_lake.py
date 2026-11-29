@@ -94,11 +94,13 @@ def test_query_cli(lake, monkeypatch):
 
 
 def test_cusum_trace_matches_sample():
-    from fxt.research_v1.samplers import CUSUMSampler
+    from fxt.research.components.samplers import CusumSampler, cusum_trace
+    from fxt.research.components.samplers.base import close_times
+    from fxt.research.core import preview
     bars = _bars(2024, n=600, seed=3)
-    s = CUSUMSampler(h=2.0)
-    ev = s.sample(bars).frame
-    tr = s.trace(bars)
+    s = CusumSampler(h=2.0)
+    ev = preview(s, bars={"1HOUR": bars}).frame
+    tr = cusum_trace(close_times(bars, s.bar_width), s)
     fired = tr.filter(pl.col("direction") != 0)
     assert ev.height == fired.height > 0
     assert ev["t0"].to_list() == fired["t"].to_list()

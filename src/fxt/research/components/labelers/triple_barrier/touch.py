@@ -7,7 +7,7 @@
 `fxt.research.components.labelers.triple_barrier.touch`
 
 The side-agnostic part of the triple barrier: where the barriers are and which
-one price touched first. Ported from `fxt.research_v1.labelers.TripleBarrierLabeler`
+one price touched first. Ported from v1's `TripleBarrierLabeler` (research_v1, removed)
 (same math, same tie and gap rules). Pure functions; usable from notebooks.
 
     vol_t      EWMA vol of hourly log returns INCLUDING the event bar (closed by t0)

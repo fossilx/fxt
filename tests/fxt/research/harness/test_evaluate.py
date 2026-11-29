@@ -91,3 +91,27 @@ def test_plots(chain, ds, hourly_years):
             plots.uniqueness_hist(w.frame), plots.folds_timeline(e1), plots.cumulative_pnl([e1, e2]),
             plots.fold_bars({"take all": e1, "logistic": e2}, "net_bp")]
     assert all(isinstance(fig, go.Figure) and len(fig.data) > 0 for fig in figs)
+
+
+def test_v1_style_figures(chain, hourly_years):
+    from datetime import timedelta
+
+    from fxt.research.components.samplers import CusumSampler, cusum_trace
+    from fxt.research.components.samplers.base import close_times
+    ev, lab, _, _ = chain
+    cfg = lab.config
+    start = hourly_years["time"][3000]
+    end = start + timedelta(days=10)
+    bands = cfg.bands(hourly_years)
+    assert {"t", "vol", "upper", "lower"} <= set(bands.columns)
+    fig = plots.labels_figure(lab.frame, hourly_years, bands=bands, start=start, end=end)
+    names = {t.name for t in fig.data}
+    assert {"upper barrier", "lower barrier", "vertical barrier", "upper band", "lower band"} <= names
+    assert fig.layout.xaxis.rangebreaks                                         # weekends collapsed from the data
+    some = lab.frame.filter(pl.col("status") == "ok")["event_id"][5]
+    assert len(plots.event_figure(lab.frame, hourly_years, some, bands=bands).data) > 3
+    trace = cusum_trace(close_times(hourly_years, timedelta(hours=1)), CusumSampler())
+    fig = plots.cusum_figure(hourly_years, trace, ev.frame, 3.0, start=start, end=end)
+    assert {"S⁺", "S⁻", "z", "fire"} <= {t.name for t in fig.data}
+    assert len(plots.gap_breaks(hourly_years["time"][:500])) >= 2
+    assert len(plots.price_events(hourly_years, ev.frame, start=start, end=end, kind="candles").data) >= 2

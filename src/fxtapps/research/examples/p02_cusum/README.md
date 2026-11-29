@@ -8,8 +8,8 @@ data: runs/examples/p02_cusum/
 
 **Question:** how does the CUSUM sampler decide when an event happens?
 
-**What it shows:** lake bars (via `get_lake()`, same pickers as p01) → `CUSUMSampler(h=…).sample(bars)`
-→ `Events`. The notebook plots price with the events, the running sums S⁺/S⁻ crossing ±h, and each
+**What it shows:** lake bars (via `get_lake()`, same pickers as p01) → `preview(CusumSampler(h=…), bars=…)`
+→ the events table. The notebook plots price with the events, the running sums S⁺/S⁻ crossing ±h, and each
 bar's z, then sweeps `h` to show the trade-off between event count and move size.
 
 ## Run
@@ -23,12 +23,13 @@ No CLI: everything happens in the notebook.
 ## Code
 
 - `notebooks/n01_cusum.marimo.py`
-- library: `fxt.research_v1.samplers` (`CUSUMSampler.sample()` for events, `.trace()` for the per-bar sums)
+- library: `fxt.research.components.samplers` (`CusumSampler`, `cusum_trace` for the per-bar sums),
+  `fxt.research.core.preview`, `fxt.research.plots.cusum_figure`
 - shared with the other examples: `examples/common/lake.py`
 
 ## Next
 
-`p03_triple_barrier`: label these events (`fxt.research_v1.labelers.TripleBarrierLabeler`).
+`p03_components`: every component, including labeling these events (`labeler/triple_barrier@1`).
 
 ## Log
 

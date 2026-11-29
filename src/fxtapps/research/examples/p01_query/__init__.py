@@ -47,7 +47,7 @@ Then, it should provide some summary statistics and display the first 5 records
 #!--------------------------------------------------------------------------------(80)
 from __future__ import annotations
 
-from fxt.research_v1.paths import DataDir, project_from_module
+from fxt.research.scopes import DataDir, project_from_module
 
 from ..common import GROUP
 

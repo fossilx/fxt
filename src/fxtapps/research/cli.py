@@ -36,7 +36,7 @@ import click
 from rich.console import Console
 from rich.table import Table
 
-from fxt.research_v1.paths import APPS_PACKAGE, RESERVED_GROUPS, RESERVED_PROJECTS, SLUG_RE
+from fxt.research.scopes import APPS_PACKAGE, RESERVED_GROUPS, RESERVED_PROJECTS, SLUG_RE
 
 __all__ = ["cli", "discover", "main"]
 
@@ -110,7 +110,7 @@ def cli():
 @cli.command("list")
 def list_projects():
     """ Every group/project and where its data goes. """
-    from fxt.research_v1.paths import Project
+    from fxt.research.scopes import Project
 
     table = Table(title="research projects", title_justify="left")
     table.add_column("group", style="cyan")

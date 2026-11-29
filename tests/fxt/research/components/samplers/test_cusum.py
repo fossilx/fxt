@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime
+from pathlib import Path
 
 import polars as pl
 import pytest
 
 from fxt.research.components.samplers import CusumSampler
 from fxt.research.core import Kind, SymbolKey, build, components, plan_key, read_artifact, read_meta
-from fxt.research_v1.samplers import CUSUMSampler as CusumV1
 
 EURJPY = SymbolKey(source="dukascopy", market="forex", symbol="EURJPY")
 COMPARE = ["t0", "direction", "price_t0", "ret", "z", "vol"]
+#: research_v1's CUSUMSampler output on the same synthetic bars (see tests/fxt/research/golden/make_golden.py)
+GOLDEN = Path(__file__).parents[2] / "golden"
 
 
 def v2_events(research, lake_source, cfg: CusumSampler) -> pl.DataFrame:
@@ -27,8 +29,7 @@ def test_registered_with_v1_defaults():
     assert CusumSampler.typeid() == "sampler/cusum@1"
     assert components.get("sampler", "cusum") is CusumSampler
     cfg = CusumSampler()
-    v1 = CusumV1()
-    assert (cfg.h, cfg.vol_span, cfg.vol_warmup, cfg.price) == (v1.h, v1.vol_span, v1.vol_warmup, v1.price)
+    assert (cfg.h, cfg.vol_span, cfg.vol_warmup, cfg.price) == (3.0, 24, 24, "mid_close")  # v1's defaults
     assert cfg.label() == "cusum_h3" and CusumSampler(h=2.5).label() == "cusum_h2.5"
 
 
@@ -49,11 +50,12 @@ def test_unknown_interval_rejected():
 # --- parity with v1 --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("params", [{}, {"h": 2.0}, {"h": 4.0, "vol_span": 12, "vol_warmup": 6}])
-def test_parity_with_v1(research, lake_source, bar_writer, eurjpy_bars, params):
+@pytest.mark.parametrize(("golden", "params"), [
+    ("default", {}), ("h2", {"h": 2.0}), ("h4_span12_warm6", {"h": 4.0, "vol_span": 12, "vol_warmup": 6})])
+def test_parity_with_v1(research, lake_source, bar_writer, eurjpy_bars, golden, params):
     bar_writer("EURJPY", eurjpy_bars)
     v2 = v2_events(research, lake_source, CusumSampler(**params))
-    v1 = CusumV1(**params).sample(eurjpy_bars, symbol="EURJPY").frame
+    v1 = pl.read_parquet(GOLDEN / f"cusum_{golden}.parquet")
     assert v2.height == v1.height > 0
     assert v2.select(COMPARE).equals(v1.select(COMPARE))
 

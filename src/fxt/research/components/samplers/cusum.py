@@ -7,7 +7,8 @@
 `fxt.research.components.samplers.cusum`
 
 sampler/cusum@1: two-sided CUSUM on volatility-normalised log returns.
-Ported from `fxt.research_v1.samplers.CUSUMSampler`, same defaults, same output.
+Ported from v1's `CUSUMSampler` (research_v1, removed), same defaults, same output
+(tests/fxt/research/golden holds v1's outputs).
 
     r_t  = log(p_t / p_{t-1})
     z_t  = r_t / vol_{t-1}              vol = EWMA of r^2 (span, warmup), through the previous bar

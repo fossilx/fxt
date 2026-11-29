@@ -8,7 +8,7 @@
 
 labeler/triple_barrier@1: upper/lower barriers at ±k·√N·vol around price_t0, a
 vertical barrier N hourly bars later; whichever price touches first decides the
-label. Ported from `fxt.research_v1.labelers.TripleBarrierLabeler` (+ `with_side`).
+label. Ported from v1's `TripleBarrierLabeler` (+ `with_side`; research_v1, removed).
 
     touch.py   barriers + first touch (side-agnostic, cached: follow and fade share it)
     side.py    side rule -> outcome, meta-label, target
@@ -97,6 +97,13 @@ class TripleBarrierLabeler(LabelerConfig):
         """ The settings the touch pass depends on (its cache key). """
         return {"labeler": self.typeid(), **{f: getattr(self, f) for f in TOUCH_FIELDS}}
 
+    def bands(self, hourly: pl.DataFrame) -> pl.DataFrame:
+        """ Where the barriers would sit for an entry at every bar close: t, vol, upper, lower
+            (for plots; `hourly` = bars with `time` and the price column). """
+        return barrier_bands(hourly, price=self.price, width=timedelta(seconds=INTERVALS[self.interval].seconds),
+                             k=self.k, k_lower=self.k_lower, vertical_bars=self.vertical_bars,
+                             vol_span=self.vol_span, vol_warmup=self.vol_warmup, vol_floor=self.vol_floor)
+
     def label(self) -> str:
         lo = "" if self.k_lower is None else f"_kl{self.k_lower:g}"
         return f"tb_k{self.k:g}{lo}_n{self.vertical_bars}"
@@ -104,9 +111,7 @@ class TripleBarrierLabeler(LabelerConfig):
 
 def compute_touches(events: pl.DataFrame, hourly: pl.DataFrame, scan: pl.DataFrame,
                     cfg: TripleBarrierLabeler) -> pl.DataFrame:
-    bands = barrier_bands(hourly, price=cfg.price, width=timedelta(seconds=INTERVALS[cfg.interval].seconds),
-                          k=cfg.k, k_lower=cfg.k_lower, vertical_bars=cfg.vertical_bars,
-                          vol_span=cfg.vol_span, vol_warmup=cfg.vol_warmup, vol_floor=cfg.vol_floor)
+    bands = cfg.bands(hourly)
     return first_touches(events, event_barriers(events, bands, cfg.vertical_bars), scan)
 
 

@@ -47,7 +47,7 @@ class LakeType(StrEnum):
     DERIVED = "derived"    # deterministic transforms of raw, one correct answer
     #! anything that depends on a parameter choice (features, events, labels,
     #! weights) is keyed by its own PartitionKey (e.g. with a config level) and
-    #! lives in a research scope: see fxt.research_v1.paths
+    #! lives in a research scope: see fxt.research.scopes
 
 
 class LakeKey(PartitionKey):

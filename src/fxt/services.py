@@ -41,27 +41,11 @@ def get_lake() -> Lake:
 #
 
 #!================================================================================(80)
-#! for: research tables
+#! for: research
 #!--------------------------------------------------------------------------------(80)
-# from fxt.research_v1 import Research
-
-# @lru_cache
-# def get_research() -> Research:
-#     """ Returns the Research path builder singleton (data/research).
-#     """
-#     return Research(root=get_settings().paths.research)
-# #
-
-#!================================================================================(80)
-#! for: the experiment registry
-#!--------------------------------------------------------------------------------(80)
-# def get_registry():
-#     """ The experiment registry (data/experiments.db), created on first use.
-#         Not cached: each caller gets its own connection.
-#     """
-#     from fxt.research_v1.registry import Registry
-#     return Registry(get_settings().paths.experiments)
-# #
+#! Research has no global singleton: artifacts live in each research group's
+#! scope and runs in each project's experiments.db. See fxt.research.scopes
+#! (`Project(...).paths().research`, `.experiments_db`) and fxt.research.pipeline.
 
 
 
@@ -80,7 +64,6 @@ if(__name__ == "__main__"):
     print()
     print("# [green bold]Settings Objects Summary[/]")
     pprint(get_lake())
-    # pprint(get_research())
     
 
 

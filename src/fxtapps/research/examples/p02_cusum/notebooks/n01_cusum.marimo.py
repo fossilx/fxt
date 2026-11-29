@@ -11,34 +11,34 @@ def _():
     import marimo as mo
     import plotly.graph_objects as go
     import polars as pl
-    from plotly.subplots import make_subplots
 
-    from fxt.research_v1.plotting import COLORS, add_event_markers, add_price, gap_breaks, with_close_time
-    from fxt.research_v1.samplers import CUSUMSampler
+    from fxt.research import plots
+    from fxt.research.components.samplers import CusumSampler, cusum_trace
+    from fxt.research.components.samplers.base import close_times
+    from fxt.research.core import SymbolKey, preview
     from fxt.services import get_lake
     from fxtapps.research.examples.common.lake import LakeSelection, choices
     from fxtapps.research.examples.p02_cusum import PROJECT
 
     UTC = timezone.utc
     return (
-        COLORS,
-        CUSUMSampler,
+        CusumSampler,
         LakeSelection,
         PROJECT,
+        SymbolKey,
         UTC,
-        add_event_markers,
-        add_price,
         choices,
+        close_times,
+        cusum_trace,
         datetime,
-        gap_breaks,
         get_lake,
         go,
-        make_subplots,
         mo,
         pl,
+        plots,
+        preview,
         time,
         timedelta,
-        with_close_time,
     )
 
 
@@ -60,10 +60,12 @@ def _(PROJECT, mo):
     Small back-and-forth moves cancel out; a run of moves the same way adds up.
 
     ```python
-    sampler = CUSUMSampler(h=3)
-    events  = sampler.sample(bars, symbol="EURJPY")   # -> Events: event_id, t0, direction, price_t0 (+ ret, z, vol)
-    trace   = sampler.trace(bars)                     # per bar: z, s_up, s_dn, direction (what's plotted below)
+    sampler = CusumSampler(h=3)                                   # sampler/cusum@1
+    events  = preview(sampler, bars={{"1HOUR": bars}})            # event_id, symbol, t0, direction, price_t0 (+ ret, z, vol)
+    trace   = cusum_trace(close_times(bars, sampler.bar_width), sampler)   # per bar: z, s_up, s_dn, direction
     ```
+
+    `preview` runs the component in memory through the same checks a stored build uses.
     """)
     return
 
@@ -167,12 +169,13 @@ def _(bars, mo, timedelta):
 
 
 @app.cell
-def _(CUSUMSampler, bars, h, interval, sel, timedelta, vol_span, vol_warmup):
-    _iv = {"1MIN": timedelta(minutes=1), "5MIN": timedelta(minutes=5), "15MIN": timedelta(minutes=15),
-           "30MIN": timedelta(minutes=30), "1HOUR": timedelta(hours=1)}.get(interval.value, timedelta(hours=1))
-    sampler = CUSUMSampler(h=h.value, vol_span=vol_span.value, vol_warmup=vol_warmup.value, interval=_iv)
-    events = sampler.sample(bars, symbol=sel.symbols[0])
-    trace = sampler.trace(bars)
+def _(CusumSampler, SymbolKey, bars, close_times, cusum_trace, h, interval, market, preview, sel, source,
+      vol_span, vol_warmup):
+    sampler = CusumSampler(h=h.value, vol_span=vol_span.value, vol_warmup=vol_warmup.value,
+                           interval=interval.value)
+    _ds = SymbolKey(source=source.value, market=market.value, symbol=sel.symbols[0])
+    events = preview(sampler, bars={interval.value: bars}, dataset=_ds)
+    trace = cusum_trace(close_times(bars, sampler.bar_width), sampler)
     return events, sampler, trace
 
 
@@ -182,7 +185,7 @@ def _(active_days, events, mo, sampler):
     mo.md(f"""
     ## Events
 
-    `{sampler.label}`: **{len(events):,} events** ({_up:,} up / {len(events) - _up:,} down),
+    `{sampler.label()}`: **{len(events):,} events** ({_up:,} up / {len(events) - _up:,} down),
     **{len(events) / max(active_days, 1):.2f} per active day**.
 
     Top panel: price, with a triangle at each event (at the close of the bar that fired).
@@ -193,69 +196,11 @@ def _(active_days, events, mo, sampler):
 
 
 @app.cell
-def _(
-    COLORS,
-    UTC,
-    add_event_markers,
-    add_price,
-    bars,
-    datetime,
-    events,
-    gap_breaks,
-    go,
-    h,
-    make_subplots,
-    pl,
-    sampler,
-    time,
-    timedelta,
-    trace,
-    window,
-    with_close_time,
-):
+def _(UTC, bars, datetime, events, h, plots, sampler, sel, time, timedelta, trace, window):
     _lo = datetime.combine(window.value[0], time(), UTC)
     _hi = datetime.combine(window.value[1], time(), UTC) + timedelta(days=1)
-    _b = with_close_time(bars, sampler.interval).filter(pl.col("t").is_between(_lo, _hi))
-    _tr = trace.filter(pl.col("t").is_between(_lo, _hi))
-    _ev = events.between(_lo, _hi).frame
-
-    _fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.55, 0.3, 0.15])
-
-    # row 1: price + events (the plotting helpers draw on the first subplot)
-    add_price(_fig, _b, price=sampler.price)
-    add_event_markers(_fig, _ev, hover_cols=["event_id", "direction", "ret", "z", "vol"])
-
-    # row 2: the accumulators
-    _x = _tr["t"].to_list()
-    _fig.add_trace(go.Scatter(x=_x, y=_tr["s_up"].to_list(), name="S⁺", mode="lines",
-                              line=dict(color=COLORS["up"], width=1.3, shape="hv")), row=2, col=1)
-    _fig.add_trace(go.Scatter(x=_x, y=_tr["s_dn"].to_list(), name="S⁻", mode="lines",
-                              line=dict(color=COLORS["down"], width=1.3, shape="hv")), row=2, col=1)
-    for _lvl in (h.value, -h.value):
-        _fig.add_hline(y=_lvl, line_dash="dash", line_color="#888", row=2, col=1,
-                       annotation_text=f"{_lvl:+g}", annotation_position="right")
-    _f = _tr.filter(pl.col("direction") != 0)
-    _fig.add_trace(go.Scatter(
-        x=_f["t"].to_list(),
-        y=pl.select(pl.when(_f["direction"] == 1).then(_f["s_up"]).otherwise(_f["s_dn"])).to_series().to_list(),
-        mode="markers", name="fire", marker=dict(color="#333", size=6, symbol="circle-open"),
-    ), row=2, col=1)
-
-    # row 3: z per bar
-    _fig.add_trace(go.Bar(
-        x=_x, y=_tr["z"].to_list(), name="z",
-        marker_color=[COLORS["up"] if (v or 0) >= 0 else COLORS["down"] for v in _tr["z"].to_list()],
-        opacity=0.6,
-    ), row=3, col=1)
-
-    _fig.update_layout(template="plotly_white", height=760, hovermode="x unified", bargap=0,
-                       title=f"{events.symbol} · {sampler.label} · {len(_ev)} events in window",
-                       legend=dict(orientation="h", y=1.04, x=0), margin=dict(l=60, r=40, t=80, b=30))
-    _fig.update_yaxes(title_text=sampler.price, row=1, col=1)
-    _fig.update_yaxes(title_text="cum. z", row=2, col=1)
-    _fig.update_yaxes(title_text="z", row=3, col=1)
-    _fig.update_xaxes(rangebreaks=gap_breaks(_b["t"]))
-    _fig
+    plots.cusum_figure(bars, trace, events.frame, h.value, price=sampler.price, width=sampler.bar_width,
+                       start=_lo, end=_hi, title=f"{sel.symbols[0]} · {sampler.label()}")
     return
 
 
@@ -280,13 +225,13 @@ def _(mo):
 
 
 @app.cell
-def _(COLORS, events, go, pl):
+def _(events, go, pl, plots):
     _m = (
         events.frame.group_by(pl.col("t0").dt.truncate("1mo").alias("month"), "direction")
         .len().sort("month")
     )
     _fig = go.Figure()
-    for _d, _name, _c in ((1, "up", COLORS["up"]), (-1, "down", COLORS["down"])):
+    for _d, _name, _c in ((1, "up", plots.COLORS["up"]), (-1, "down", plots.COLORS["down"])):
         _s = _m.filter(pl.col("direction") == _d)
         _fig.add_trace(go.Bar(x=_s["month"].to_list(), y=_s["len"].to_list(), name=_name, marker_color=_c))
     _fig.update_layout(template="plotly_white", barmode="stack", height=320, title="events per month",
@@ -296,11 +241,11 @@ def _(COLORS, events, go, pl):
 
 
 @app.cell
-def _(CUSUMSampler, active_days, bars, mo, pl, sampler):
+def _(CusumSampler, active_days, bars, mo, pl, preview, sampler):
     _rows = []
     for _h in (1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0):
-        _ev = CUSUMSampler(h=_h, vol_span=sampler.vol_span, vol_warmup=sampler.vol_warmup,
-                           interval=sampler.interval).sample(bars).frame
+        _ev = preview(CusumSampler(h=_h, vol_span=sampler.vol_span, vol_warmup=sampler.vol_warmup,
+                                   interval=sampler.interval), bars={sampler.interval: bars}).frame
         _rows.append({
             "h": _h,
             "events": _ev.height,

@@ -60,3 +60,7 @@ ignore = [
 
     "RUF022",  #sorting for __all__
 ]
+
+[tool.ruff.lint.per-file-ignores]
+#! marimo notebooks: a cell shows its last expression and always ends with `return`
+"**/*.marimo.py" = ["B018", "PLR1711"]
