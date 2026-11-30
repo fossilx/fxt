@@ -36,7 +36,7 @@ import polars as pl
 
 from .bars import as_arrays, atr
 
-__all__ = ["zigzag", "known_at"]
+__all__ = ["zigzag", "known_at", "to_base"]
 
 
 #!================================================================================(80)
@@ -114,3 +114,19 @@ def _frame(bars: pl.DataFrame, rows: list[tuple[int, float, int, int]]) -> pl.Da
 def known_at(pivots: pl.DataFrame, i: int) -> pl.DataFrame:
     """ Pivots already confirmed at bar `i` (what a trader could see at its close). """
     return pivots.filter(pl.col("confirm_idx") <= i)
+
+
+def to_base(pivots: pl.DataFrame, htf: pl.DataFrame) -> pl.DataFrame:
+    """ Pivots found on resampled candles (`bars.resample_bars`), re-indexed to the base bars.
+
+        idx           -> first base bar of the candle holding the extreme
+        confirm_idx   -> LAST base bar of the confirming candle: the higher-timeframe
+                         pivot is only known once that candle has closed
+        time / confirm_time keep the candle times. Prices are unchanged.
+    """
+    first = htf["base_first"].to_numpy()
+    last = htf["base_last"].to_numpy()
+    return pivots.with_columns(
+        pl.Series("idx", first[pivots["idx"].to_numpy()], dtype=pl.Int64),
+        pl.Series("confirm_idx", last[pivots["confirm_idx"].to_numpy()], dtype=pl.Int64),
+    )

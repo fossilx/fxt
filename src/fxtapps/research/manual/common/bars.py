@@ -10,6 +10,7 @@ research group `manual`: bars
     bars = load_bars(lake, "EURJPY", "1HOUR", (2023, 2024))
     bars.columns -> time, open, high, low, close        (mid prices, sorted by time)
     a = atr(bars, span=14)                              # np.ndarray, causal: a[i] uses bars <= i
+    h4 = resample_bars(bars, "4h")                      # longer candles from shorter ones (+ base_first/base_last)
 
 Short column names on purpose: everything in this group works on mid OHLC.
 The lake selection itself reuses `examples.common.lake.LakeSelection`; if a
@@ -28,7 +29,7 @@ import polars as pl
 
 from fxt.data.paths import Lake
 
-__all__ = ["OHLC", "load_bars", "atr", "as_arrays"]
+__all__ = ["OHLC", "load_bars", "resample_bars", "atr", "as_arrays"]
 
 #: mid column -> short name used throughout the group
 OHLC: dict[str, str] = {
@@ -59,6 +60,29 @@ def load_bars(
         .rename(OHLC)
         .sort("time")
         .collect()
+    )
+
+
+def resample_bars(bars: pl.DataFrame, every: str, *, offset: str = "0h") -> pl.DataFrame:
+    """ Longer candles from shorter ones, e.g. "4h", "1d", "1w" (polars durations).
+
+        Adds `base_first` / `base_last`: the row range of `bars` inside each
+        candle. A candle is only complete (known) at `base_last`, which is what
+        `pivots.to_base` uses to keep higher-timeframe pivots free of look-ahead.
+
+        Buckets are UTC-aligned (`offset` shifts them, e.g. "-2h" for a 17:00
+        New York daily close in winter). Lake bars generated at the longer
+        interval may close at a different time; prefer those once they exist.
+    """
+    return (
+        bars.with_row_index("_i")
+        .group_by_dynamic("time", every=every, offset=offset, label="left", closed="left")
+        .agg(
+            pl.col("open").first(), pl.col("high").max(), pl.col("low").min(), pl.col("close").last(),
+            pl.col("_i").min().cast(pl.Int64).alias("base_first"),
+            pl.col("_i").max().cast(pl.Int64).alias("base_last"),
+        )
+        .sort("time")
     )
 
 

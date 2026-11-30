@@ -130,3 +130,55 @@ def test_forward_moves_signs_and_edges():
     out = forward_moves(bars, idx=[0, 10, 19], side=[1, -1, 1], horizon=5, scale=atr(bars))
     assert out["ret"][0] > 0 and out["ret"][1] > 0                   # long into the rise, short into the fall
     assert out["ret"][2] is None                                     # too close to the end
+
+
+#!-- S/R: lookback, max width, timeframes
+def test_zones_lookback_and_max_width():
+    # old range at ~100/110, recent range at ~120/130
+    pts = [105, 110, 100, 110, 100, 115, 130, 120, 130, 120, 125]
+    bars = _bars_from_path(_path(pts))
+    piv = zigzag(bars, pct=0.02)
+    t = int(piv["confirm_idx"].max())
+    assert zones_at(piv, t, width=1.0).height == 4
+    recent = zones_at(piv, t, width=1.0, lookback=50)
+    assert sorted(round(c) for c in recent["center"].to_list()) == [120, 130]
+
+    # a ladder of levels 0.3 apart chains into one 1.5-wide zone without a cap (up to ~2 x width)
+    lad = pl.DataFrame({"idx": list(range(6)), "price": [100 + 0.3 * k for k in range(6)], "kind": [1] * 6,
+                        "confirm_idx": list(range(6))})
+    assert zones_at(lad, 10, width=1.0).height == 1
+    capped = zones_at(lad, 10, width=1.0, max_width=1.0)
+    assert capped.height >= 2 and ((capped["high"] - capped["low"]) <= 1.0 + 1e-9).all()
+
+
+def test_resample_and_htf_pivots_are_causal():
+    from fxtapps.research.manual.common.bars import resample_bars
+    from fxtapps.research.manual.common.pivots import to_base
+    from fxtapps.research.manual.p01_sr_zones.mtf import timeframe, zones_multi
+    from fxtapps.research.manual.p01_sr_zones.sr import combine_zones, walk_forward
+
+    rng = np.random.default_rng(2)
+    bars = _bars_from_path(100 + np.cumsum(rng.normal(0, 0.1, 2000)), spread=0.05)
+    h4 = resample_bars(bars, "4h")
+    assert h4.height == 500 and (h4["base_last"] - h4["base_first"] == 3).all()
+    assert h4["high"][0] == bars["high"][:4].max() and h4["close"][0] == bars["close"][3]
+
+    hp = zigzag(h4, atr_mult=3)
+    based = to_base(hp, h4)
+    # confirmed at the last 1h bar of the confirming 4h candle, never earlier
+    assert (based["confirm_idx"].to_numpy() == hp["confirm_idx"].to_numpy() * 4 + 3).all()
+
+    tf = timeframe(bars, "4h", atr_mult=3)
+    assert len(tf.scale) == bars.height
+    assert tf.scale[7] == atr(h4)[1]                    # bar 7 closes candle 1: uses candle 1's ATR
+    tfs = {"base": timeframe(bars, None, atr_mult=3), "4h": tf}
+    z = zones_multi(tfs, 1500, width=0.5, weights={"base": 1, "4h": 3})
+    assert set(z["tf"].unique()) <= {"base", "4h"} and "confluence" in z.columns
+    assert (z["wscore"] == z["score"] * z["weight"]).all()
+
+    a = pl.DataFrame({"low": [1.0], "high": [2.0], "center": [1.5], "score": [1.0]})
+    b = pl.DataFrame({"low": [1.5], "high": [3.0], "center": [2.2], "score": [2.0]})
+    assert combine_zones({"x": a, "y": b})["confluence"].to_list() == [1, 1]
+
+    w = walk_forward(bars, tfs["base"].pivots, atr(bars), lookback=800, max_width=2.0, step=200, horizon=100)
+    assert set(w["kind"].unique()) == {"zones", "random"}
