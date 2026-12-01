@@ -5,6 +5,8 @@
 #     text_representation:
 #       extension: .py
 #       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.7
 #   kernelspec:
 #     display_name: Python 3 (ipykernel)
 #     language: python
@@ -86,12 +88,12 @@ from datetime import date
 #
 # ## 2. What is being tested
 #
-# **Event.** Every weekday, t0 = the open in local time. The entry price is the
-# open of the 1-minute bar that starts at t0. Days with no bar at t0 (holidays)
+# **Event.** Every weekday, $t0 = \text{the open in local time}$. The entry price is the
+# open of the 1-minute bar that starts at t0. Days with no bar at $t0$ (holidays)
 # or with gaps in the windows are dropped.
 #
-# **Pre-window** (bars that close before t0, so nothing here peeks ahead), for each
-# window w in `pre_windows`, all in units of ATR (the mean daily range of the
+# **Pre-window** (bars that close before $t0$, so nothing here peeks ahead), for each
+# window $w$ in `pre_windows`, all in units of `ATR` (the mean daily range of the
 # previous `atr_days` days, so quiet and busy years are comparable):
 #
 # | feature | meaning |
@@ -99,7 +101,7 @@ from datetime import date
 # | `ret_w` | price change over the window |
 # | `range_w` | high minus low |
 # | `rv_w` | realized volatility, sqrt of summed squared 1-minute changes |
-# | `pos_w` | where the price sits in the window's range at t0 (0 = low, 1 = high) |
+# | `pos_w` | where the price sits in the window's range at $t0$ (0 = low, 1 = high) |
 # | box | high/low of the last `box_minutes`: the classic "London breakout" box |
 # | `x_<PAIR>_*` | the same returns and ranges for the cross pairs |
 #
@@ -178,7 +180,7 @@ plots.event_day(bars[SYMBOL], fr, cfg, DAY, SYMBOL)
 #
 # Mean price path (pips from entry) for days whose pre-window went up vs down. If
 # the lines keep separating after minute 0 the pre move tends to continue; if
-# they converge it tends to reverse. The bands are the middle 50% of days:
+# they converge it tends to reverse. The bands are the middle $50\%$ of days:
 # compare the gap between the lines with the band width.
 
 # %%
@@ -187,10 +189,10 @@ plots.mean_paths(st, W, SYMBOL, split="train")
 # %% [markdown]
 # ### 4b. Conditional probabilities
 #
-# P(the move after t0 continues the pre direction), for each direction and
-# strength bucket (1 = smallest pre moves) and horizon. 50% is no information;
-# hover for the 95% Wilson interval and n. Look for a row that stays on one side
-# of 50% across horizons, then check it on the holdout (second chart).
+# - $P(\text{the move after t0 continues the pre direction})$ for each `direction` and `strength bucket` `(1 = smallest pre moves)` and horizon.
+# - $50\%$ is no information;
+# - hover for the $95\%$ Wilson interval and $n$
+# - Look for a row that stays on one side of $50\%$ across horizons, then check it on the holdout (second chart).
 
 # %%
 plots.conditional_heatmap(st.conditional, SYMBOL, W, split="train")
@@ -199,8 +201,8 @@ plots.conditional_heatmap(st.conditional, SYMBOL, W, split="train")
 plots.conditional_heatmap(st.conditional, SYMBOL, W, split="test")
 
 # %% [markdown]
-# The same as a transition matrix: sign of the pre move (rows) vs sign of the
-# move after t0 (columns), training years.
+# The same as a **transition matrix**: sign of the pre move (rows) vs sign of the
+# move after $t0$ (columns), training years.
 
 # %%
 an.transition(fr.filter(pl.col("symbol") == SYMBOL), W, cfg.model_horizon)
@@ -208,9 +210,10 @@ an.transition(fr.filter(pl.col("symbol") == SYMBOL), W, cfg.model_horizon)
 # %% [markdown]
 # ### 4c. Persistence
 #
-# Left: rank correlation between the pre-window return and the forward return.
-# Right: does the first leg after t0 carry on (positive) or snap back (negative)
-# in the next leg? Values of ±0.05 are typical noise at a few hundred days.
+# - Left: rank correlation between the pre-window return and the forward return.
+#
+# - Right: does the first leg after $t0$ carry on (positive) or snap back (negative)
+# in the next leg? Values of $±0.05$ are typical noise at a few hundred days.
 
 # %%
 plots.persistence_heatmap(st.persistence, SYMBOL, split="train")
@@ -218,7 +221,7 @@ plots.persistence_heatmap(st.persistence, SYMBOL, split="train")
 # %% [markdown]
 # ### 4d. Speed and hit rates
 #
-# The share of days on which +X pips (solid) or −X pips (dotted) had been touched
+# The share of days on which $+X \text{ pips}$ (solid) or $−X \text{ pips}$ (dotted) had been touched
 # by each minute. The gap between solid and dotted is a directional bias; the
 # slope is how fast the open moves.
 
@@ -243,9 +246,9 @@ plots.excursions(fr, cfg.model_horizon, SYMBOL)
 # ### 4e. Box breaks
 #
 # The classic London breakout: the box is the range of the last `box_minutes`
-# before t0. How often and how fast it breaks, and where price is at t0 + H
+# before $t0$. How often and how fast it breaks, and where price is at $t0 + H$
 # relative to the break level. `mean_net_pips` subtracts the spread.
-# Note the break side follows the pre direction partly by construction (t0
+# Note the break side follows the pre direction partly by construction ($t0$
 # sits near the edge the pre move went toward), so that link isn't tested.
 
 # %%
@@ -257,9 +260,9 @@ plots.box_breaks(fr, SYMBOL)
 # %% [markdown]
 # ### 4f. Costs: following the pre move
 #
-# Enter at t0 in the pre direction and exit at t0 + h. `mean_gross` is before
+# Enter at $t0$ in the pre direction and exit at $t0 + h$. `mean_gross` is before
 # costs, `mean_net` after one spread. A negative gross is a fade signal, but a
-# fade pays the spread as well: only |gross| above the spread is tradable.
+# fade pays the spread as well: only $|gross|$ above the spread is tradable.
 
 # %%
 (st.strategy.filter((pl.col("symbol") == SYMBOL) & (pl.col("str") == 0))
@@ -357,3 +360,5 @@ res = st.results()
 out = res.save(PROJECT.paths().ensure().data.dir("results"))
 print(out)
 print(res.brief()[:3000])
+
+# %%
