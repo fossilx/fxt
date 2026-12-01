@@ -14,10 +14,12 @@ mechanically, without peeking ahead, and do they carry any edge once they are?
     ├── common/                 GROUP + code shared by the projects below
     │   ├── bars.py             load mid bars from the lake, causal ATR
     │   ├── pivots.py           zigzag swing pivots (the base of everything here)
-    │   ╰── outcomes.py         forward moves after an event, for any project
+    │   ├── outcomes.py         forward moves after an event, for any project
+    │   ╰── strength.py         currency strength indices built from every pair
     ├── p01_sr_zones/           support/resistance lines and zones from clustered pivots
     ├── p02_change_points/      regime/trend breaks: online BOCPD vs offline segmentation
-    ╰── p03_abc_patterns/       basic Elliott A-B-C corrections from pivots + Fibonacci rules
+    ├── p03_abc_patterns/       basic Elliott A-B-C corrections from pivots + Fibonacci rules
+    ╰── p04_currency_strength/  per-currency strength indices; which currency drives a pair's move
 
 Ground rules for every project in the group:
 

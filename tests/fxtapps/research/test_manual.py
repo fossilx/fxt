@@ -36,9 +36,10 @@ def _path(points: list[float], steps: int = 10) -> np.ndarray:
 #!-- layout
 def test_group_is_discovered():
     found = discover()
-    assert found["manual"] == ["p01_sr_zones", "p02_change_points", "p03_abc_patterns"]
+    assert found["manual"] == ["p01_sr_zones", "p02_change_points", "p03_abc_patterns", "p04_currency_strength"]
     assert P01.key == "manual/p01_sr_zones"
     assert "pivots" in P01.group.data_dirs
+    assert "strength" in P01.group.data_dirs
 
 
 #!-- pivots
