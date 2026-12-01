@@ -10,8 +10,8 @@ import pytest
 
 from fxt.data.paths import Lake, LakeKey
 from fxtapps.research.manual.common.strength import (
-    DXY_WEIGHTS, MAJORS, StrengthConfig, build, built_years, contributions, levels, load_closes,
-    load_strength, pair_returns, pairs_for, strength_returns, trend_z, weighted_returns,
+    DXY_WEIGHTS, MAJORS, StrengthConfig, build, built_years, contributions, leg_share, levels, load_closes,
+    load_strength, pair_legs, pair_returns, pairs_for, strength_returns, trend_z, weighted_returns,
 )
 
 CCY = list(MAJORS)
@@ -107,6 +107,30 @@ def test_trend_z_is_causal():
     z2 = trend_z(s2, CCY, 24)
     assert z1["EUR"][:300].equals(z2["EUR"][:300])
     assert z1["EUR"][250] is not None
+
+
+@pytest.mark.parametrize("basket", ["all", "others"])
+def test_pair_legs_add_up_to_the_pair(basket):
+    v = _values(200, seed=6)
+    r = pair_returns(_closes(v, datetime(2024, 1, 8, tzinfo=UTC)))
+    cfg = StrengthConfig(basket=basket)
+    legs = pair_legs(strength_returns(r, cfg), r, "EURJPY", cfg).slice(1)
+    dv = np.diff(v, axis=0)
+    dv = dv - dv.mean(axis=1, keepdims=True)
+    assert np.allclose(legs["base_leg"].to_numpy(), dv[:, CCY.index("EUR")], atol=1e-12)
+    assert np.allclose(legs["quote_leg"].to_numpy(), -dv[:, CCY.index("JPY")], atol=1e-12)
+    assert legs["resid"].abs().max() < 1e-12
+
+
+def test_leg_share_is_one_when_only_the_quote_moves():
+    v = np.zeros((100, len(CCY)))
+    v[:, CCY.index("JPY")] = np.linspace(0, -0.02, 100)              # only the yen moves
+    r = pair_returns(_closes(v, datetime(2024, 1, 8, tzinfo=UTC)))
+    cfg = StrengthConfig(basket="all")
+    legs = pair_legs(strength_returns(r, cfg), r, "EURJPY", cfg)
+    sh = leg_share(legs, "1d", leg="quote_leg")["share"].drop_nulls()
+    # all-basket strengths: JPY moves -7/8 of the step, every other currency +1/8
+    assert sh.min() == pytest.approx(7 / 8) and sh.max() == pytest.approx(7 / 8)
 
 
 #!-- storage

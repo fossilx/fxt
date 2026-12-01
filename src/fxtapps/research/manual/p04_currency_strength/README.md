@@ -35,6 +35,8 @@ snapshot of step 3). There's no test of an edge yet.
   The ICE dollar index weights are EUR 57.6, JPY 13.6, GBP 11.9, CAD 9.1, SEK 4.2, CHF 3.6 (%).
   **USDSEK isn't in the 28 pairs**, so the proxy drops SEK and scales the rest up.
 - `contributions`: the target's move against each counter over a window (who's driving).
+- `pair_legs`: a pair's return split into `s_base`, `−s_quote` and a residual; `leg_share`: the trailing-window
+  share of the pair's move that came from one side, in [0, 1].
 - `trend_z`: the index change over h bars ÷ (its rolling vol × √h), causal; the same scaling as `ret_{h}_z`.
 
 **Storage:** `runs/manual/common/data/strength/config=<hash>/source=…/market=…/interval=…/year=…/strength-<year>.parquet`,
@@ -59,7 +61,14 @@ pixi run research manual p04_currency_strength build                        # 1H
 pixi run research manual p04_currency_strength build --interval 1MIN --years 2024
 pixi run research manual p04_currency_strength show
 pixi run -e notebook marimo edit src/fxtapps/research/manual/p04_currency_strength/notebooks/n01_strength_indices.marimo.py
+pixi run -e notebook marimo edit src/fxtapps/research/manual/p04_currency_strength/notebooks/n02_drivers.marimo.py
 ```
+
+- **n01:** all eight indices, the DXY proxy, a one-window driver chart, a snapshot of the strong/weak setup, data checks.
+- **n02:** one currency over a chosen span of years with a sliding `window`: its move against each counter
+  in the window, a heatmap of how those shares change day by day, and for one of its pairs both
+  indices, the price, each side's cumulative contribution (`pair_legs`) and the rolling share of the
+  pair's move that came from the other currency (`leg_share`).
 
 ## Next
 
@@ -75,3 +84,4 @@ pixi run -e notebook marimo edit src/fxtapps/research/manual/p04_currency_streng
 ## Log
 
 - 2026-11-30: created; least-squares indices, storage in the group scope, CLI, n01 notebook.
+- 2026-11-30: n02 drivers notebook (sliding window, driver heatmap, pair legs); `pair_legs`, `leg_share`.

@@ -88,6 +88,8 @@ __all__ = [
     "rebase",
     "contributions",
     "trend_z",
+    "pair_legs",
+    "leg_share",
     "build",
     "load_strength",
     "built_years",
@@ -371,6 +373,49 @@ def trend_z(rets: pl.DataFrame, columns: Sequence[str], horizon: int, vol_window
         vol = pl.col(c).rolling_std(vol_window, min_samples=max(2, vol_window // 2))
         out.append((x.rolling_sum(horizon) / (vol * horizon ** 0.5)).alias(c))
     return rets.select("time", *out)
+
+
+#!================================================================================(80)
+#! a pair split into its two currency legs
+#!--------------------------------------------------------------------------------(80)
+def pair_legs(rets: pl.DataFrame, pair_rets: pl.DataFrame, pair: str, cfg: StrengthConfig) -> pl.DataFrame:
+    """ A pair's per-bar log return split into what each currency contributed:
+
+            pair    = base_leg + quote_leg + resid
+            base_leg  = s_base,  quote_leg = -s_quote      (least-squares strengths)
+
+        `rets` is a strength frame (any basket: "others" values are scaled back to the
+        all-currency basket, where s_X - s_Y fits r_XY). `pair_rets` holds the pair's
+        return column; rows are matched on time. resid is the part the two strengths
+        don't explain (small, see fit_rms_bp).
+    """
+    base, quote = pair[:3], pair[3:]
+    ccy = list(cfg.currencies)
+    if base not in ccy or quote not in ccy:
+        raise ValueError(f"{pair} isn't a pair of {ccy}")
+    if cfg.basket == "others":
+        m = pl.sum_horizontal(pl.col(c).is_not_null().cast(pl.Int32) for c in ccy)
+        k = pl.when(m > 1).then((m - 1) / m).otherwise(None)
+    else:
+        k = pl.lit(1.0)
+    return (
+        rets.select("time", (pl.col(base) * k).alias("base_leg"), (-pl.col(quote) * k).alias("quote_leg"))
+        .join(pair_rets.select("time", pl.col(pair).alias("pair")), on="time", how="left")
+        .with_columns((pl.col("pair") - pl.col("base_leg") - pl.col("quote_leg")).alias("resid"))
+    )
+
+
+def leg_share(legs: pl.DataFrame, window: str, *, leg: str = "quote_leg") -> pl.DataFrame:
+    """ time + `share`: over the trailing `window` (polars duration, e.g. "20d"),
+        |sum of `leg`| / (|sum base_leg| + |sum quote_leg|), in [0, 1].
+
+        0.5 = both currencies moved the pair equally; near 1 = `leg`'s currency
+        did nearly all of it. Causal (window ends at each row).
+    """
+    other = "base_leg" if leg == "quote_leg" else "quote_leg"
+    a = pl.col(leg).fill_null(0.0).rolling_sum_by("time", window_size=window).abs()
+    b = pl.col(other).fill_null(0.0).rolling_sum_by("time", window_size=window).abs()
+    return legs.select("time", pl.when(a + b > 0).then(a / (a + b)).otherwise(None).alias("share"))
 
 
 #!================================================================================(80)
