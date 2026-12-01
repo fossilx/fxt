@@ -25,6 +25,8 @@ Stages
     uniqueness_hist(weights)                      distribution of uniqueness
     folds_timeline(evaluation)                    train / test per fold
     cumulative_pnl(evals), fold_bars(evals, m)    one or more evaluations or recorded runs
+    moves_figure(moves, bars, start, end)         buy moves (aggregators.moves) shaded over price
+    lake_moves_figure(lake, symbol, moves, ...)   the same, loading the lake's bars for the range
 """
 
 #!================================================================================(80)
@@ -41,6 +43,7 @@ import polars as pl
 from plotly.subplots import make_subplots
 
 if TYPE_CHECKING:
+    from fxt.data.paths import Lake
     from fxt.research.components.cv import CVConfig, Fold
     from fxt.research.harness import Dataset, Evaluation
 
@@ -48,14 +51,18 @@ __all__ = [
     "COLORS", "add_barrier_bands", "add_barrier_boxes", "add_event_markers", "add_exit_markers", "add_price",
     "barrier_box", "cumulative_pnl", "cusum_figure", "cv_folds", "event_figure", "fold_bars", "folds_timeline", "gap_breaks",
     "label_outcomes", "labels_figure", "price_events", "price_figure", "uniqueness_hist",
+    "add_move_spans", "lake_moves_figure", "moves_figure",
 ]
 
 HOUR = timedelta(hours=1)
+MINUTE = timedelta(minutes=1)
 COLORS = {
     "price": "#5b6472", "up": "#2e7d32", "down": "#c62828", "vertical": "#8a8a8a",
     "pt": "#2e7d32", "sl": "#c62828", "timeout": "#8a8a8a", "insufficient_data": "#d9d9d9",
     "box_fill": "rgba(120, 120, 120, 0.07)", "band_up": "rgba(46, 125, 50, 0.55)",
     "band_down": "rgba(198, 40, 40, 0.55)", "train": "#a8dadc", "purged": "#f4a261", "test": "#1d3557",
+    "move_ended": "rgba(46, 125, 50, 0.13)", "move_timeout": "rgba(138, 138, 138, 0.18)",
+    "move_open": "rgba(244, 162, 97, 0.20)", "move_window": "rgba(46, 125, 50, 0.22)", "level": "#2e7d32",
 }
 _SEQ = ("#1d3557", "#e76f51", "#2a9d8f", "#f4a261", "#6d597a", "#8d99ae")
 
@@ -425,3 +432,93 @@ def fold_bars(evals, metric: str = "net_bp") -> go.Figure:
         fig.add_trace(go.Bar(x=m["label"], y=m["value"], name=name, marker_color=_SEQ[i % len(_SEQ)]))
     fig.update_layout(barmode="group", yaxis_title=metric)
     return _layout(fig, f"{metric} by fold", 320)
+
+
+#!================================================================================(80)
+#! moves (fxt.research.aggregators.moves)
+#!--------------------------------------------------------------------------------(80)
+def _moves_in(moves: pl.DataFrame, start: datetime | None, end: datetime | None) -> pl.DataFrame:
+    """ Moves overlapping [start, end]; a move with no end_time runs on indefinitely. """
+    if start is not None:
+        moves = moves.filter(pl.col("end_time").is_null() | (pl.col("end_time") >= start))
+    if end is not None:
+        moves = moves.filter(pl.col("start_time") <= end)
+    return moves.sort("start_time")
+
+
+def add_move_spans(fig: go.Figure, moves: pl.DataFrame, *, open_until: datetime | None = None,
+                   show_windows: bool = False, show_level: bool = True) -> go.Figure:
+    """ Shade each move from start_time to end_time (colour by status; moves without an end
+        run to `open_until`), its level from cross_time to the end, and a hoverable peak marker.
+        `show_windows` also shades the triggering window a little darker. """
+    shapes = []
+    for r in moves.iter_rows(named=True):
+        x1 = r["end_time"] or open_until
+        if x1 is None:
+            continue
+        common = {"type": "rect", "xref": "x", "yref": "paper", "y0": 0, "y1": 1, "layer": "below",
+                  "line": {"width": 0}}
+        shapes.append({**common, "x0": r["start_time"], "x1": x1,
+                       "fillcolor": COLORS.get(f"move_{r['status']}", COLORS["move_ended"])})
+        if show_windows:
+            shapes.append({**common, "x0": r["window_start"], "x1": r["window_end"],
+                           "fillcolor": COLORS["move_window"]})
+    fig.update_layout(shapes=[*fig.layout.shapes, *shapes])
+
+    if show_level and moves.height:
+        xs, ys = [], []
+        for r in moves.iter_rows(named=True):
+            x1 = r["end_time"] or open_until
+            if x1 is not None:
+                xs += [r["cross_time"], x1, None]
+                ys += [r["level"], r["level"], None]
+        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", name="level",
+                                 line={"color": COLORS["level"], "width": 1.6, "dash": "dash"}, hoverinfo="skip"))
+
+    if moves.height:
+        hover = moves.with_columns(
+            (pl.col("end_time") - pl.col("start_time")).dt.total_minutes().alias("minutes"),
+        )
+        cols = ["start_time", "end_time", "minutes", "peak_pips", "tick_count", "status"]
+        fig.add_trace(go.Scatter(
+            x=hover["peak_time"].to_list(), y=hover["peak_price"].to_list(), mode="markers", name="peak",
+            marker={"symbol": "triangle-down", "size": 9, "color": COLORS["up"]},
+            customdata=_fmt(hover, cols),
+            hovertemplate="peak: %{x|%Y-%m-%d %H:%M}<br>%{y:.5f}" + _hover(cols) + "<extra></extra>",
+        ))
+    return fig
+
+
+def moves_figure(moves: pl.DataFrame, bars: pl.DataFrame, *, start: datetime | None = None,
+                 end: datetime | None = None, price: str = "mid_close", width: timedelta = MINUTE,
+                 kind: Literal["line", "candles"] = "line", show_windows: bool = False,
+                 title: str | None = None) -> go.Figure:
+    """ Price (`bars`, e.g. 1MIN, stamped with open time) over [start, end] with every move
+        that overlaps it shaded. """
+    bars = _window(bars.with_columns((pl.col("time") + width).alias("_t")), "_t", start, end).drop("_t")
+    if bars.is_empty():
+        raise ValueError(f"no bars between {start} and {end}")
+    moves = _moves_in(moves, start, end)
+    fig = price_figure(bars, price=price, kind=kind, width=width, title=title)
+    last = bars["time"].max() + width
+    add_move_spans(fig, moves, open_until=last, show_windows=show_windows)
+    first = bars["time"].min()
+    fig.update_xaxes(range=[start or first, end or last])      # keep spans that start earlier in frame
+    return fig
+
+
+def lake_moves_figure(lake: Lake, symbol: str, moves: pl.DataFrame, *, start: datetime, end: datetime,
+                      interval: str = "1MIN", source: str = "dukascopy", market: str = "forex",
+                      **kw) -> go.Figure:
+    """ `moves_figure` with the symbol's `interval` bars read from lake/derived for [start, end].
+        `start` / `end` must be timezone-aware (UTC). """
+    from fxt.data.derived.bars import INTERVALS
+
+    width = timedelta(seconds=INTERVALS[interval].seconds)
+    bars = (
+        lake.scan_lf("derived", keys=False, source=source, market=market, symbol=symbol, interval=interval)
+        .filter((pl.col("time") >= start - width) & (pl.col("time") <= end))
+        .collect()
+    )
+    kw.setdefault("title", f"{symbol} buy moves")
+    return moves_figure(moves, bars, start=start, end=end, width=width, **kw)
