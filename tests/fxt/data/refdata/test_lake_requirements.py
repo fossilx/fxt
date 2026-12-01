@@ -13,7 +13,8 @@ def R(**kw) -> LakeRequirement:
 def test_seed_covers_every_forex_pair():
     ds = required_datasets()
     n_pairs = sum(1 for e in sources()["dukascopy"].symbols if e.market == "forex")
-    assert len(ds) == n_pairs == 28
+    assert len(ds) == n_pairs == 29
+
     reqs = ds[("dukascopy", "forex", "EURJPY")]
     assert set(reqs) == {("raw", "TICK"), ("derived", "1MIN"), ("derived", "1HOUR")}
     assert reqs[("raw", "TICK")].first_year == 2013

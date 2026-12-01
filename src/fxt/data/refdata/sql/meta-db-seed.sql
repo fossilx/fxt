@@ -42,7 +42,10 @@ INSERT INTO symbols (market, name) VALUES
     ('forex', 'USDCAD'), -- have
     ('forex', 'USDCHF'), -- have
     ('forex', 'USDJPY'), -- have
+    -- other
+    ('forex', 'USDSEK'),
     
+
     -- crosses
     ('forex', 'EURAUD'), -- have
     ('forex', 'EURCAD'), -- have
@@ -82,6 +85,8 @@ INSERT INTO source_symbols (source, market, name, source_symbol) VALUES
     ('dukascopy', 'forex', 'USDCAD', 'USD-CAD'),
     ('dukascopy', 'forex', 'USDCHF', 'USD-CHF'),
     ('dukascopy', 'forex', 'USDJPY', 'USD-JPY'),
+
+    ('dukascopy', 'forex', 'USDSEK', 'USD-SEK'), -- instruments.I_USD_SEK
     
 
     ('dukascopy', 'forex', 'EURAUD', 'EUR-AUD'),

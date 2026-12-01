@@ -52,7 +52,7 @@ c = get_config()
 
 
 #! set the root to /jupyter
-c.ServerApp.root_dir = str(project_root / "jupyter")
+c.ServerApp.root_dir = str(project_root)# / "jupyter")
 
 #! set password if one is set
 pw = get_secrets().JUPYTER_PASSWORD_HASH
