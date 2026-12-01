@@ -17,7 +17,7 @@ gives you the trade potential and the approx starting point.
 
 
 
-
+  
 
 
 
