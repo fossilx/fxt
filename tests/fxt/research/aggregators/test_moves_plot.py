@@ -58,7 +58,7 @@ def test_moves_figure_shades_moves_in_range(data):
     assert inside.height > 0
     assert len(fig.layout.shapes) == 2 * inside.height              # move + its window
     names = [t.name for t in fig.data]
-    assert names == ["price", "level", "peak"]
+    assert names[:3] == ["price", "level", "peak"] and names[3:] in ([], ["end"])
     assert len(fig.data[2].x) == inside.height
     assert fig.layout.xaxis.range[0] == start and fig.layout.xaxis.range[1] == end
 

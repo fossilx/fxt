@@ -449,7 +449,8 @@ def _moves_in(moves: pl.DataFrame, start: datetime | None, end: datetime | None)
 def add_move_spans(fig: go.Figure, moves: pl.DataFrame, *, open_until: datetime | None = None,
                    show_windows: bool = False, show_level: bool = True) -> go.Figure:
     """ Shade each move from start_time to end_time (colour by status; moves without an end
-        run to `open_until`), its level from cross_time to the end, and a hoverable peak marker.
+        run to `open_until`), its level from start_time to the crossing, a hoverable peak
+        marker and an end marker.
         `show_windows` also shades the triggering window a little darker. """
     shapes = []
     for r in moves.iter_rows(named=True):
@@ -468,10 +469,8 @@ def add_move_spans(fig: go.Figure, moves: pl.DataFrame, *, open_until: datetime 
     if show_level and moves.height:
         xs, ys = [], []
         for r in moves.iter_rows(named=True):
-            x1 = r["end_time"] or open_until
-            if x1 is not None:
-                xs += [r["cross_time"], x1, None]
-                ys += [r["level"], r["level"], None]
+            xs += [r["start_time"], r["cross_time"], None]
+            ys += [r["level"], r["level"], None]
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", name="level",
                                  line={"color": COLORS["level"], "width": 1.6, "dash": "dash"}, hoverinfo="skip"))
 
@@ -486,6 +485,13 @@ def add_move_spans(fig: go.Figure, moves: pl.DataFrame, *, open_until: datetime 
             customdata=_fmt(hover, cols),
             hovertemplate="peak: %{x|%Y-%m-%d %H:%M}<br>%{y:.5f}" + _hover(cols) + "<extra></extra>",
         ))
+        ended = moves.filter(pl.col("end_time").is_not_null())
+        if ended.height:
+            fig.add_trace(go.Scatter(
+                x=ended["end_time"].to_list(), y=ended["end_price"].to_list(), mode="markers", name="end",
+                marker={"symbol": "x", "size": 7, "color": COLORS["down"]},
+                hovertemplate="end: %{x|%Y-%m-%d %H:%M:%S}<br>%{y:.5f}<extra></extra>",
+            ))
     return fig
 
 

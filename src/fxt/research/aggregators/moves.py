@@ -14,15 +14,19 @@ first window that starts at or after the move's end. Moves never overlap.
 For one triggering window (start_time = its t_start, start_price = its open):
     level        start_price + n_pips * pip
     cross_time   first tick after start_time with price >= level (the move is confirmed)
-    end_time     first tick after cross_time with price < level (the move is over)
+    end_time     first tick after cross_time more than r_pips below the running peak
+                 (peak = highest price since cross_time); r_pips defaults to n_pips
 The window's close is above the level, so a crossing always exists inside it.
+Ending on a pullback from the peak (zigzag / "directional change") lets a move
+ride out small dips while it keeps making new highs.
 
 One row per move
     window_start, window_end   datetime UTC   the triggering window
     start_time, start_price    the window's t_start and open
     level                      f64
+    r_pips                     f64            the pullback that ends a move
     cross_time, cross_price    the confirming tick
-    end_time?, end_price?      the tick that fell back below the level (null unless status = "ended")
+    end_time?, end_price?      the tick that pulled back more than r_pips (null unless status = "ended")
     peak_time, peak_price      highest price from cross_time up to (not including) end_time
     peak_pips                  (peak_price - start_price) / pip
     tick_count                 ticks from cross_time up to (not including) end_time
@@ -110,8 +114,9 @@ def _arrays(ticks: pl.DataFrame | pl.LazyFrame, price: Price) -> tuple[np.ndarra
 #!================================================================================(80)
 #! one move
 #!--------------------------------------------------------------------------------(80)
-def _follow(ticks: TickArrays, start_us: int, level: float, limit_us: int | None) -> dict:
-    """ Scan forward from start_us: find the crossing, then the fall back below `level`. """
+def _follow(ticks: TickArrays, start_us: int, level: float, pullback: float, limit_us: int | None) -> dict:
+    """ Scan forward from start_us: find the crossing of `level`, then the first tick more
+        than `pullback` (price units) below the running peak. """
     out: dict = {"cross_us": None, "cross_price": None, "end_us": None, "end_price": None,
                  "peak_us": None, "peak_price": None, "tick_count": 0, "status": "open"}
     crossed = False
@@ -131,11 +136,14 @@ def _follow(ticks: TickArrays, start_us: int, level: float, limit_us: int | None
                 continue
             i, crossed = int(hit[0]), True
             out["cross_us"], out["cross_price"] = int(t[i]), float(p[i])
-        below = np.flatnonzero(p[i:] < level)
+            out["peak_us"], out["peak_price"] = int(t[i]), float(p[i])
+        seg = p[i:]
+        run_peak = np.maximum.accumulate(np.maximum(seg, out["peak_price"]))   # carries the peak across chunks
+        below = np.flatnonzero(seg < run_peak - pullback)
         stop = i + int(below[0]) if len(below) else len(p)
         if stop > i:
             k = i + int(np.argmax(p[i:stop]))
-            if out["peak_price"] is None or p[k] > out["peak_price"]:
+            if p[k] > out["peak_price"]:
                 out["peak_us"], out["peak_price"] = int(t[k]), float(p[k])
             out["tick_count"] += stop - i
         if len(below):
@@ -156,13 +164,18 @@ def buy_moves(
     *,
     n_pips: float,
     pip: float,
+    r_pips: float | None = None,
     price: Price = "mid",
     max_duration: timedelta | None = None,
 ) -> pl.DataFrame:
     """ Buy-side moves (see the module docstring). `windows` needs t_start,
-        t_end, open, close (from `grid_windows`, same `price`). """
+        t_end, open, close (from `grid_windows`, same `price`). `r_pips`
+        (default: `n_pips`) is the pullback from the peak that ends a move. """
     if n_pips <= 0:
         raise ValueError(f"n_pips must be positive, got {n_pips}")
+    r_pips = n_pips if r_pips is None else r_pips
+    if r_pips <= 0:
+        raise ValueError(f"r_pips must be positive, got {r_pips}")
     if not isinstance(ticks, TickArrays):
         ticks = TickArrays.from_frame(ticks, price)
 
@@ -179,9 +192,9 @@ def buy_moves(
     rows, i = [], 0
     while i < len(starts):
         s, level = int(starts[i]), float(opens[i]) + n_pips * pip
-        m = _follow(ticks, s, level, None if limit is None else s + limit)
+        m = _follow(ticks, s, level, r_pips * pip, None if limit is None else s + limit)
         rows.append({"window_start": s, "window_end": int(ends[i]), "start_time": s,
-                     "start_price": float(opens[i]), "level": level, **m})
+                     "start_price": float(opens[i]), "level": level, "r_pips": float(r_pips), **m})
         if m["status"] == "ended":
             resume = m["end_us"]
         elif m["status"] == "timeout":
@@ -196,7 +209,7 @@ def buy_moves(
 def _frame(rows: list[dict], pip: float) -> pl.DataFrame:
     us = pl.Int64
     schema = {"window_start": us, "window_end": us, "start_time": us, "start_price": pl.Float64,
-              "level": pl.Float64, "cross_us": us, "cross_price": pl.Float64, "end_us": us,
+              "level": pl.Float64, "r_pips": pl.Float64, "cross_us": us, "cross_price": pl.Float64, "end_us": us,
               "end_price": pl.Float64, "peak_us": us, "peak_price": pl.Float64,
               "tick_count": pl.UInt32, "status": pl.String}
     df = pl.DataFrame(rows, schema=schema)
@@ -207,6 +220,7 @@ def _frame(rows: list[dict], pip: float) -> pl.DataFrame:
         to_dt("start_time").alias("start_time"),
         "start_price",
         "level",
+        "r_pips",
         to_dt("cross_us").alias("cross_time"),
         "cross_price",
         to_dt("end_us").alias("end_time"),
@@ -253,6 +267,7 @@ def lake_buy_moves(
     windows: pl.DataFrame,
     *,
     n_pips: float,
+    r_pips: float | None = None,
     price: Price = "mid",
     max_duration: timedelta | None = None,
     source: str = "dukascopy",
@@ -261,7 +276,7 @@ def lake_buy_moves(
     """ `buy_moves` for one symbol, reading lake/raw ticks as the scan needs them.
         Adds `symbol`. """
     ticks = lake_ticks(lake, symbol, price=price, source=source, market=market)
-    moves = buy_moves(windows, ticks, n_pips=n_pips, pip=pip_size(symbol), price=price,
+    moves = buy_moves(windows, ticks, n_pips=n_pips, pip=pip_size(symbol), r_pips=r_pips, price=price,
                       max_duration=max_duration)
     return moves.with_columns(pl.lit(symbol, dtype=pl.String).alias("symbol"))
 
