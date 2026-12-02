@@ -9,6 +9,7 @@ manual_studies/p01_breakouts: cli
     pixi run research manual_studies p01_breakouts run                                   # GBPJPY @ london
     pixi run research manual_studies p01_breakouts run -s GBPJPY -s EURUSD --open london --open new_york
     pixi run research manual_studies p01_breakouts run -s GBPJPY --open "Europe/London 07:00" --years 2016-2024
+    pixi run research manual_studies p01_breakouts scan -s GBPJPY -s EURJPY --tz Europe/London --step 15
     pixi run research manual_studies p01_breakouts show                                  # saved results
     pixi run research manual_studies p01_breakouts brief HASH                            # one result as markdown
 
@@ -90,6 +91,40 @@ def run(symbols, cross, opens, years, holdout_from, shuffles, no_save):
     console.print(t)
     if not no_save:
         console.print(f"saved in {_results_dir()}")
+
+
+@cli.command()
+@click.option("-s", "--symbol", "symbols", multiple=True, default=("GBPJPY",), show_default=True,
+              help="pair; repeat for several (each is scanned on its own)")
+@click.option("--tz", default="Europe/London", show_default=True, help="time zone of the slots")
+@click.option("--step", default=15, show_default=True, help="minutes between slots")
+@click.option("--pre", "pre_minutes", default=60, show_default=True)
+@click.option("--post", "post_minutes", default=60, show_default=True)
+@click.option("--years", default=None, help="e.g. 2016-2024 or 2020,2022 (default: all)")
+@click.option("--holdout-from", type=int, default=None, help="first holdout year (default: last ~30%)")
+@click.option("--no-save", is_flag=True)
+def scan(symbols, tz, step, pre_minutes, post_minutes, years, holdout_from, no_save):
+    """ Time-of-day scan: every slot as a candidate open (see notebook n02). """
+    from fxt.services import get_lake
+
+    from .scan import ScanConfig, run_scan, top_slots
+    lake = get_lake()
+    for sym in symbols:
+        cfg = ScanConfig(symbols=(sym,), tz=tz, step=step, pre_minutes=pre_minutes, post_minutes=post_minutes,
+                         years=_years(years), holdout_from=holdout_from)
+        with console.status(f"{cfg.label()} ..."):
+            sc = run_scan(lake, cfg)
+            sc.placebo()
+        for line in sc.conclusions():
+            console.print(f"- {line}")
+        top = top_slots(sc.tests, 10)
+        if top.height:
+            t = Table(*top.columns)
+            for r in top.iter_rows():
+                t.add_row(*[f"{v:.3g}" if isinstance(v, float) else str(v) for v in r])
+            console.print(t)
+        if not no_save:
+            console.print(f"saved {sc.results().save(_results_dir())}")
 
 
 @cli.command()

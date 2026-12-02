@@ -311,3 +311,94 @@ def model_auc(model) -> go.Figure:
                       annotation_text="shuffled-label 95th pct", annotation_position="top left")
     fig.add_hline(y=0.5, line={"color": GRAY, "width": 1})
     return _layout(fig, "Walk-forward AUC per test year (0.5 = coin flip)", yaxis_title="AUC", xaxis_dtick=1)
+
+
+#!================================================================================(80)
+#! time-of-day scan (scan.py)
+#!--------------------------------------------------------------------------------(80)
+SEQUENTIAL = [[0.0, "#f4f8fe"], [0.5, "#6aabf1"], [1.0, "#0e3d7e"]]
+_WD_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _slot_axis(fig: go.Figure, labels: list[str], every: int = 4) -> None:
+    fig.update_xaxes(tickmode="array", tickvals=labels[::every], ticktext=labels[::every], tickangle=-45)
+
+
+def activity_profile(slots: pl.DataFrame, value: str = "range_atr_med", split: str = "train",
+                     title: str | None = None) -> go.Figure:
+    """ One line per symbol across the day (all weekdays): e.g. median post range / ATR, expansion, p_big. """
+    g = slots.filter((pl.col("weekday") == "all") & (pl.col("split") == split)).sort("slot")
+    fig = go.Figure()
+    labels = g["slot_label"].unique(maintain_order=True).to_list()
+    for i, sym in enumerate(g["symbol"].unique(maintain_order=True)):
+        s = g.filter(pl.col("symbol") == sym)
+        fig.add_scatter(x=s["slot_label"], y=s[value], name=sym, mode="lines+markers",
+                        line={"color": SERIES[i % len(SERIES)], "width": 2}, marker={"size": 5},
+                        customdata=s.select("n", "range_med").to_numpy(),
+                        hovertemplate="%{x}: %{y:.3g}<br>n %{customdata[0]}, median range %{customdata[1]:.0f} pips"
+                                      "<extra>" + sym + "</extra>")
+    _slot_axis(fig, labels)
+    return _layout(fig, title or f"{value} by slot ({split}, all weekdays)", xaxis_title="slot (local time)",
+                   yaxis_title=value, hovermode="x unified")
+
+
+def weekday_heatmap(df: pl.DataFrame, symbol: str, value: str, *, split: str | None = "train",
+                    family: str | None = None, diverging: bool = False, title: str | None = None) -> go.Figure:
+    """ Weekday (rows) x slot (cols). Works on the slots table (descriptive values) or the tests table
+        (pass `family`; cells whose verdict passes get a marker: ● confirmed, ○ holds direction). """
+    g = df.filter((pl.col("symbol") == symbol) & (pl.col("weekday") != "all"))
+    if split and "split" in g.columns:
+        g = g.filter(pl.col("split") == split)
+    if family:
+        g = g.filter(pl.col("family") == family)
+    labels = sorted(g["slot_label"].unique().to_list())
+    days = [d for d in _WD_ORDER if d in set(g["weekday"].to_list())]
+    z = np.full((len(days), len(labels)), np.nan)
+    text = [["" for _ in labels] for _ in days]
+    for r in g.iter_rows(named=True):
+        i, j = days.index(r["weekday"]), labels.index(r["slot_label"])
+        z[i, j] = r[value] if r[value] is not None else np.nan
+        if "verdict" in r:
+            text[i][j] = {"confirmed": "●", "holds direction": "○"}.get(r["verdict"], "")
+    if diverging:
+        lim = float(np.nanquantile(np.abs(z), 0.98)) if np.isfinite(z).any() else 1.0
+        scale = {"colorscale": DIVERGING, "zmid": 0, "zmin": -lim, "zmax": lim}
+    else:
+        scale = {"colorscale": SEQUENTIAL}
+    fig = go.Figure(go.Heatmap(z=z, x=labels, y=days, text=text, texttemplate="%{text}", xgap=1, ygap=2,
+                               hovertemplate="%{y} %{x}: %{z:.3g}<extra></extra>", colorbar={"title": value}, **scale))
+    fig.update_yaxes(autorange="reversed")
+    _slot_axis(fig, labels)
+    return _layout(fig, title or f"{symbol}: {value} by weekday and slot" + (f" ({family})" if family else ""),
+                   xaxis_title="slot (local time)", height=360)
+
+
+def slot_evidence(tests: pl.DataFrame, symbol: str, family: str, weekday: str = "all", fdr: float = 0.05) -> go.Figure:
+    """ Two panels across the day: the training effect with the holdout effect on top, and -log10 p by verdict. """
+    g = tests.filter((pl.col("symbol") == symbol) & (pl.col("family") == family) & (pl.col("weekday") == weekday)).sort("slot")
+    labels = g["slot_label"].to_list()
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.55, 0.45],
+                        subplot_titles=("effect: training years (bars) vs holdout (dots)", "evidence on training years"))
+    fig.add_bar(x=labels, y=g["effect_train"], name="train", marker_color=SERIES[0], row=1, col=1,
+                hovertemplate="%{x}: %{y:.3g}<extra>train</extra>")
+    fig.add_scatter(x=labels, y=g["effect_test"], name="holdout", mode="markers", row=1, col=1,
+                    marker={"color": SERIES[1], "size": 8, "line": {"width": 1, "color": "white"}},
+                    hovertemplate="%{x}: %{y:.3g}<extra>holdout</extra>")
+    for verdict, color in VERDICT_COLORS.items():
+        v = g.filter(pl.col("verdict") == verdict)
+        if v.height:
+            fig.add_scatter(x=v["slot_label"], y=-np.log10(v["p_train"].fill_nan(1.0).fill_null(1.0).to_numpy()),
+                            mode="markers", name=verdict, marker={"color": color, "size": 9, "line": {"width": 1, "color": "white"}},
+                            customdata=v.select("q_train", "years_same_sign").to_numpy(),
+                            hovertemplate="%{x}: q %{customdata[0]:.3g}, years same sign %{customdata[1]:.0%}"
+                                          "<extra>" + verdict + "</extra>", row=2, col=1)
+    passed = tests.filter(pl.col("q_train") <= fdr)
+    if passed.height:
+        fig.add_hline(y=-np.log10(passed["p_train"].max()), line={"color": GRAY, "dash": "dash", "width": 1},
+                      annotation_text=f"BH q ≤ {fdr} (whole scan)", annotation_position="top left", row=2, col=1)
+    fig.add_hline(y=0, line={"color": GRAY, "width": 1}, row=1, col=1)
+    fig.update_yaxes(title_text={"drift": "mean pips", "continuation": "agreement - chance",
+                                 "box_break": "pips after break"}[family], row=1, col=1)
+    fig.update_yaxes(title_text="-log10 p", row=2, col=1)
+    _slot_axis(fig, labels)
+    return _layout(fig, f"{symbol}: {family} across the day ({weekday})", height=560)

@@ -58,6 +58,31 @@ pixi run research manual_studies p01_breakouts brief <hash>
 `brief.md` is the compact digest of a result (config, headline numbers, the top tests). It's
 what a comparison across many runs, or an LLM asked for a second reading, would read.
 
+## Time-of-day scan (n02)
+
+`scan.py` + `notebooks/n02_time_scan.ju.py` answer the question before n01: which times of day
+are worth a study? Every slot (every 15 min by default, wall-clock in `tz`) is a candidate open,
+for all days and for each weekday. Per (day, slot): pre/post return and range, MFE/MAE, the
+first break of the pre box and the pips beyond the level at t0 + H, ATR, spread.
+
+- **Activity** (descriptive): median post range in pips and ATR, expansion (post range / pre
+  range), P(range ≥ `big_pips`), break rate. Shows where moves start.
+- **Tests** per pair x weekday x slot: *drift* (mean post move ≠ 0), *continuation* (post sign
+  agrees with pre sign more or less than chance), *box_break* (mean follow-through after a break).
+  ~1,700 tests per pair at 15-min slots; normal-approximation p-values, BH over the whole table
+  (default q ≤ 0.05), holdout, years with the same sign, spread check, verdicts as in n01.
+- **Placebo**: outcomes shuffled across days within each slot. It only nulls continuation (drift
+  and follow-through are properties of the slot alone), so it's the calibration check for those.
+- **Drill-down**: the notebook runs the best slot through the n01 study with the same holdout.
+  n01's q-values don't include the scan's search, so judge it by holdout and years.
+
+The notebook ends with a step-by-step guide to reading the results (noise floor, BH + holdout,
+years, neighbouring slots, thin weekday cells, spread, other pairs).
+
+```bash
+pixi run research manual_studies p01_breakouts scan -s GBPJPY -s EURJPY --tz Europe/London --step 15
+```
+
 ## Notebook: jupytext + JupyterLab
 
 `notebooks/n01_breakouts.ju.py` is a jupytext **percent** notebook: plain Python with `# %%`
@@ -109,3 +134,4 @@ hypotheses (BH, holdout, placebo) → conclusions and the saved result.
 ## Log
 
 - 2026-12-01: created; event table, analyses, tests table, placebo, StudyResults, CLI, n01 notebook.
+- 2026-12-02: time-of-day scan (`scan.py`, `scan` CLI command, n02 notebook with a reading guide).

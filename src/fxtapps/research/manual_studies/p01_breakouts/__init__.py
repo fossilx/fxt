@@ -19,11 +19,13 @@ multiple testing, a shuffled-date baseline and the spread.
     ├── events.py           build_events(...): one row per (symbol, day) with pre features + outcomes
     ├── analysis.py         conditional probabilities, persistence, hit rates, box breaks, model, costs
     ├── study.py            run_study(lake, cfg) -> BreakoutStudy (everything above, one call)
+    ├── scan.py             time-of-day scan: every slot (x weekday) as a candidate open, ranked
     ├── plots.py            plotly figures for the notebook (and batch reports later)
     ├── cli.py              `pixi run research manual_studies p01_breakouts run ...`
     ├── README.md
     ╰── notebooks/
-            n01_breakouts.ju.py     jupytext percent notebook (pair it with an .ipynb in JupyterLab)
+            n01_breakouts.ju.py     one open in depth (jupytext percent; pair it with an .ipynb in JupyterLab)
+            n02_time_scan.ju.py     which times of day are worth a study
 """
 
 #!================================================================================(80)

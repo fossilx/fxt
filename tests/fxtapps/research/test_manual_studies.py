@@ -18,10 +18,11 @@ from fxtapps.research.manual_studies.common.stats import (
 from fxtapps.research.manual_studies.p01_breakouts import PROJECT
 from fxtapps.research.manual_studies.p01_breakouts.config import BreakoutConfig
 from fxtapps.research.manual_studies.p01_breakouts.events import build_events
+from fxtapps.research.manual_studies.p01_breakouts.scan import ScanConfig, build_slots, scan_from_bars
 from fxtapps.research.manual_studies.p01_breakouts.study import shuffled_dates, study_from_bars
 
-NOTEBOOK = (Path(__file__).parents[3] / "src" / "fxtapps" / "research" / "manual_studies" / "p01_breakouts"
-            / "notebooks" / "n01_breakouts.ju.py")
+NOTEBOOKS = sorted((Path(__file__).parents[3] / "src" / "fxtapps" / "research" / "manual_studies" / "p01_breakouts"
+                    / "notebooks").glob("*.ju.py"))
 
 
 #!-- synthetic minute bars
@@ -177,12 +178,52 @@ def test_cli_dispatch():
     assert "--open" in r.output
 
 
-#!-- notebook
-def test_notebook_is_jupytext_percent_and_compiles():
+#!-- time-of-day scan
+def test_scan_slot_row_on_a_hand_made_day():
+    cfg = ScanConfig(symbols=("GBPJPY",), first_slot="08:00", last_slot="08:00")
+    fr = build_slots({"GBPJPY": _hand_bars()}, cfg)
+    r = fr.filter(pl.col("date") == date(2024, 1, 15)).row(0, named=True)
+    assert r["slot_label"] == "08:00" and r["weekday"] == "Mon"
+    assert r["pre_ret"] == pytest.approx(0.0) and r["pre_range"] == pytest.approx(10.0)
+    assert r["post_ret"] == pytest.approx(60.0)
+    assert r["brk_side"] == 1 and r["brk_min"] == pytest.approx(5.0)
+    assert r["brk_follow"] == pytest.approx(55.0)
+    assert r["spread_pips"] == pytest.approx(3.0)
+
+
+def test_scan_finds_the_planted_slot(tmp_path):
+    cfg = ScanConfig(symbols=("GBPJPY",), first_slot="06:00", last_slot="11:00", by_weekday=False)
+    sc = scan_from_bars({"GBPJPY": _synth(seed=3, plant=0.25)}, cfg)
+    assert sc.holdout_from == 2022
+    hit = sc.tests.filter((pl.col("family") == "continuation") & (pl.col("slot_label") == "08:00"))
+    assert hit["verdict"][0] == "confirmed", hit
+    assert hit["effect_train"][0] > 0.1
+    pb = sc.placebo(seed=1).filter(pl.col("family") == "continuation")
+    assert pb["verdict"].is_in(["confirmed", "holds direction", "fails holdout"]).sum() <= 1
+    back = StudyResults.load(sc.results().save(tmp_path))
+    assert back.tables["tests"].height == sc.tests.height and "placebo_tests" in back.tables
+    assert sc.conclusions()
+
+
+def test_scan_on_noise_passes_little_continuation():
+    cfg = ScanConfig(symbols=("GBPJPY",), step=30)
+    sc = scan_from_bars({"GBPJPY": _synth(seed=5)}, cfg)
+    cont = sc.tests.filter(pl.col("family") == "continuation")
+    assert cont["verdict"].is_in(["confirmed", "holds direction", "fails holdout"]).sum() <= 2
+    assert set(sc.tests["weekday"].unique()) == {"all", "Mon", "Tue", "Wed", "Thu", "Fri"}
+
+
+#!-- notebooks
+@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
+def test_notebook_is_jupytext_percent_and_compiles(path):
     jupytext = pytest.importorskip("jupytext")
-    nb = jupytext.read(NOTEBOOK)
+    nb = jupytext.read(path)
     assert nb.metadata["jupytext"]["formats"] == "ipynb,.ju.py:percent"
     code = [c.source for c in nb.cells if c.cell_type == "code"]
     assert len(code) > 20
     for src in code:
         ast.parse(src)
+
+
+def test_found_notebooks():
+    assert [p.name for p in NOTEBOOKS] == ["n01_breakouts.ju.py", "n02_time_scan.ju.py"]
