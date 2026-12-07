@@ -1,0 +1,85 @@
+---
+project: trade_manager/p01_rule_baselines
+status: started
+data: runs/trade_manager/p01_rule_baselines/data/results/<config-hash>/
+---
+
+# trade_manager/p01_rule_baselines
+
+**Question:** on simple, well-known entries, how much does the way a trade is managed change the
+result? If fixed targets, trailing stops, breakeven and partial closes all land in the same place,
+a learned (RL) manager has little room to do better. If they spread out, there's something to learn.
+
+This is steps 1–3 of the trade-manager spec (`claude/2026-12-07-trade-manager-spec.md`): the
+proposal contract, the broker simulator and the rule policies, before any environment or agent.
+
+**Design:**
+
+- **Proposals:** Donchian channel breakout on hourly mid bars (`fxt.manager.sources.donchian`):
+  close above the previous 20 bars' high = long, below their low = short, first close beyond the
+  channel only. Initial stop 2 ATR. No take-profit.
+- **Control:** random proposals at the same rate per pair, random side, same stop rule, several
+  seeds (`sources.random_entry`). Management can't make random entries profitable.
+- **Execution** (`fxt.manager.broker`): bid/ask fills on 1MIN bars, slippage on market fills,
+  stops and trailing stops between decisions, gap fills at the open, stop beats take-profit in
+  the same minute, flat before the weekend (Friday 20:00 UTC). Decisions once an hour.
+- **Policies** (`fxt.manager.policies`): `fixed[2R]`, the v3 barrier `fixed[1R,48b]`,
+  `trail_only[mid]`, `trail_only[wide]`, `breakeven_trail`, `partial_trail`, `time_decay`.
+- **Years:** every year with 1MIN bars except the lockbox (2024).
+
+## Code
+
+```python
+from fxt.services import get_lake
+from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
+from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
+from fxtapps.research.trade_manager.p01_rule_baselines.study import run_study
+
+cfg = BaselineConfig(symbols=("EURJPY", "USDJPY"))
+res = run_study(get_lake(), cfg)
+res.summary()            # policy x kind (real / random)
+res.vs_random()          # real vs each random seed
+res.by("year")           # consistency
+print("\n".join(res.conclusions()))
+res.save(PROJECT.paths().ensure().data.dir("results"))
+```
+
+```bash
+pixi run research trade_manager p01_rule_baselines run -s EURJPY -s USDJPY
+pixi run research trade_manager p01_rule_baselines run -s GBPJPY --channel 55 --years 2016-2023
+pixi run research trade_manager p01_rule_baselines show
+pixi run research trade_manager p01_rule_baselines brief <hash>
+```
+
+## Notebook: jupytext + JupyterLab
+
+`notebooks/n01_rule_baselines.ju.py` is a jupytext percent notebook (same setup as
+`manual_studies/p01_breakouts`): `pixi run lab`, right-click the file → **Open With → Jupytext
+Notebook**. The first save writes the paired `.ipynb` (git-ignored) next to it.
+
+Set `SYNTHETIC = True` in the setup cell to run it on a random walk without the lake: every
+policy should then lose about the spread, and the real and random rows should look alike.
+
+The notebook flows: setup → what is tested → proposals → results (summary, real vs random,
+distributions, equity, years, exits) → single trades replayed → conclusions and the saved result.
+
+## Watch out for
+
+- **Overlapping trades.** Trades on one pair overlap in time; `t_naive` treats them as independent.
+- **Choosing the best policy is a selection.** Seven policies, one winner: check years and pairs.
+- **Decision granularity.** Rules like "+1R → breakeven" act at the next hourly decision, not the
+  moment +1R prints, the same granularity an agent will have.
+- **Bar ambiguity.** Inside one minute the order of high and low is unknown; the stop wins ties.
+- **No position cap.** Every proposal is its own trade, as in the v3 backtest.
+- **ATR jumps on Mondays.** The first hourly bar after the weekend includes the gap in its true range.
+
+## Next
+
+- Run the 28 pairs (one pooled study, or per pair and compare `brief.md`s).
+- A second source of the opposite kind (mean reversion), to see if the best management differs.
+- If the policies spread out: the gymnasium environment (spec step 4) wrapping the same broker,
+  with a check that rule policies give identical results through it.
+
+## Log
+
+- 2026-12-07: created; `fxt.manager` (contract, market, broker, policies, metrics, sources), study, CLI, n01 notebook.
