@@ -10,6 +10,7 @@
     summarize(eps, by=("policy", "year"))   per policy and year of the proposal
     exit_mix(eps)                           share of each exit reason per policy
     daily_r(eps)                            net R booked per exit day, per policy (for equity curves)
+    clustered_mean(df, "net_r")             mean, standard error and t with trades grouped by week
 
 Per-trade numbers are over accepted episodes; `net_r_per_prop` spreads them over
 every proposal (declines count as 0), which is what decides between "take fewer
@@ -17,6 +18,8 @@ trades" and "manage them better".
 
 `t_naive` treats trades as independent. Trades on one pair overlap in time and
 share the same market moves, so it overstates significance; read it as an upper bound.
+`clustered_mean` groups trades by the week they started in (trades never cross a
+weekend), which accounts for overlap within a week.
 """
 
 #!================================================================================(80)
@@ -26,9 +29,25 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import math
+
+import numpy as np
 import polars as pl
 
-__all__ = ["summarize", "exit_mix", "daily_r"]
+__all__ = ["summarize", "exit_mix", "daily_r", "clustered_mean"]
+
+
+def clustered_mean(df: pl.DataFrame, col: str, time_col: str = "time", every: str = "1w") -> tuple[float, float, float]:
+    """ (mean, se, t) of `col`, with a cluster-robust standard error over `every` periods of `time_col`. """
+    n = df.height
+    if n < 2:
+        return (float(df[col].mean()) if n else math.nan, math.nan, math.nan)
+    m = float(df[col].mean())
+    g = df.group_by(pl.col(time_col).dt.truncate(every)).agg(pl.col(col).sum().alias("s"), pl.len().alias("k"))
+    resid = g["s"].to_numpy() - m * g["k"].to_numpy()
+    c = g.height
+    se = float(np.sqrt((resid ** 2).sum() * c / max(c - 1, 1)) / n)
+    return m, se, (m / se if se > 0 else math.nan)
 
 
 def summarize(eps: pl.DataFrame, by: Sequence[str] = ("policy",)) -> pl.DataFrame:

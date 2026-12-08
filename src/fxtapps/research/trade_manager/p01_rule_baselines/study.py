@@ -8,6 +8,7 @@ trade_manager/p01_rule_baselines: the whole study in one call
 
     res = run_study(lake, cfg)                    # loads bars per symbol, builds proposals, runs every policy
     res = study_from_market({"EURJPY": md}, cfg)   # the same from MarketData you already have (tests, notebook)
+    mds = load_markets(cfg, lake)                 # {symbol: MarketData}, from the lake or synthetic per cfg.data
     res.summary()                                 # policy x source kind (real / random)
     res.vs_random()                               # real vs each random seed, per policy
     res.by("year") / res.by("symbol")             # consistency
@@ -35,12 +36,13 @@ from fxt.data.paths import Lake
 from fxt.manager.broker import EpisodeSet, run_policy
 from fxt.manager.market import MarketData, available_years
 from fxt.manager.metrics import exit_mix, summarize
+from fxt.manager.testing import random_walk_minutes
 from fxt.manager.sources import RandomEntryConfig, donchian_proposals, random_proposals
 from fxt.manager.sources.random_entry import matched_rate
 
 from .config import BaselineConfig
 
-__all__ = ["BaselineResults", "run_study", "study_from_market", "symbol_years"]
+__all__ = ["BaselineResults", "run_study", "study_from_market", "symbol_years", "load_markets", "synthetic_market"]
 
 REAL, RANDOM = "real", "random"
 
@@ -179,15 +181,35 @@ def symbol_years(lake: Lake, cfg: BaselineConfig, symbol: str) -> list[int]:
     return [y for y in have if cfg.keep_year(y)]
 
 
+def synthetic_market(cfg: BaselineConfig, symbol: str) -> MarketData:
+    """ The random walk that stands in for `symbol` when cfg.data == "synthetic". """
+    i = cfg.symbols.index(symbol)
+    a, b = cfg.synthetic_years
+    return MarketData.from_frames(symbol, random_walk_minutes(a, b, seed=cfg.synthetic_seed * 1000 + i))
+
+
+def load_markets(cfg: BaselineConfig, lake: Lake | None = None) -> dict[str, MarketData]:
+    """ Every symbol's MarketData (all at once: fine for a few pairs; run_study goes one at a time). """
+    if cfg.data == "synthetic":
+        return {s: synthetic_market(cfg, s) for s in cfg.symbols}
+    if lake is None:
+        raise ValueError("a lake is needed when cfg.data == 'lake'")
+    return {s: MarketData.load(lake, s, symbol_years(lake, cfg, s), source=cfg.source_name, market=cfg.market)
+            for s in cfg.symbols}
+
+
 def _one_symbol(md: MarketData, cfg: BaselineConfig, progress: Callable[[str], None] | None):
     keep = [y for y in md.hours["time"].dt.year().unique().to_list() if cfg.keep_year(y)]
     hours = md.hours.filter(pl.col("time").dt.year().is_in(keep))
     real = donchian_proposals(hours, cfg.source, md.symbol).with_columns(pl.lit(REAL).alias("kind"))
+    if cfg.side_value:
+        real = real.filter(pl.col("side") == cfg.side_value)
     props = [real]
     rate = matched_rate(real, hours)
     if rate > 0:
         for seed in range(cfg.random_seeds):
-            rc = RandomEntryConfig(rate=rate, seed=seed, atr_bars=cfg.source.atr_bars, stop_atr=cfg.source.stop_atr)
+            rc = RandomEntryConfig(rate=rate, seed=seed, atr_bars=cfg.source.atr_bars, stop_atr=cfg.source.stop_atr,
+                                   side=cfg.side_value)
             props.append(random_proposals(hours, rc, md.symbol).with_columns(pl.lit(RANDOM).alias("kind")))
     allp = pl.concat(props, how="vertical")
     kinds = allp.select("proposal_id", "kind")
@@ -211,16 +233,23 @@ def study_from_market(markets: Mapping[str, MarketData] | Iterable[MarketData], 
     return BaselineResults(cfg, *(pl.concat([p[i] for p in parts], how="vertical") for i in range(4)))
 
 
-def run_study(lake: Lake, cfg: BaselineConfig, *, progress: Callable[[str], None] | None = None) -> BaselineResults:
-    """ Load each symbol's bars (only the years the config keeps), run, free, next symbol. """
+def run_study(lake: Lake | None, cfg: BaselineConfig, *,
+              progress: Callable[[str], None] | None = None) -> BaselineResults:
+    """ Load each symbol's bars (only the years the config keeps), run, free, next symbol.
+        With cfg.data == "synthetic" the lake isn't used. """
     parts = []
     for sym in cfg.symbols:
-        yrs = symbol_years(lake, cfg, sym)
-        if not yrs:
-            raise FileNotFoundError(f"no usable 1MIN years for {sym}")
-        if progress:
-            progress(f"{sym}: loading {yrs[0]}-{yrs[-1]}")
-        md = MarketData.load(lake, sym, yrs, source=cfg.source_name, market=cfg.market)
+        if cfg.data == "synthetic":
+            md = synthetic_market(cfg, sym)
+        else:
+            if lake is None:
+                raise ValueError("a lake is needed when cfg.data == 'lake'")
+            yrs = symbol_years(lake, cfg, sym)
+            if not yrs:
+                raise FileNotFoundError(f"no usable 1MIN years for {sym}")
+            if progress:
+                progress(f"{sym}: loading {yrs[0]}-{yrs[-1]}")
+            md = MarketData.load(lake, sym, yrs, source=cfg.source_name, market=cfg.market)
         parts.append(_one_symbol(md, cfg, progress))
         del md
     return BaselineResults(cfg, *(pl.concat([p[i] for p in parts], how="vertical") for i in range(4)))

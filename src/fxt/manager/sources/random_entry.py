@@ -10,7 +10,8 @@
     cfg   = RandomEntryConfig(rate=rate, seed=0)
     props = random_proposals(md.hours, cfg, "EURJPY")
 
-Each hourly bar close fires with probability `rate`, in a random direction, with
+Each hourly bar close fires with probability `rate`, in a random direction (or a
+fixed one with `side=+1/-1`, the control for a one-sided study), with
 the same ATR stop rule as the real source. The draws are a splitmix64 hash of
 (seed, bar time), so a bar's draw never depends on which other bars exist.
 
@@ -25,6 +26,8 @@ from __future__ import annotations
 
 import numpy as np
 import polars as pl
+from typing import Literal
+
 from pydantic import Field
 
 from ..market import atr_table
@@ -55,10 +58,13 @@ class RandomEntryConfig(SourceConfig):
     seed: int = Field(0, ge=0)
     atr_bars: int = Field(20, ge=1)
     stop_atr: float = Field(2.0, gt=0)
+    #: 0 = random side; +1 / -1 = every proposal on that side (a control for a one-sided study)
+    side: Literal[-1, 0, 1] = 0
 
     @property
     def label(self) -> str:
-        return f"random_p{self.rate:.4g}_s{self.seed}"
+        tag = {0: "", 1: "_long", -1: "_short"}[self.side]
+        return f"random_p{self.rate:.4g}_s{self.seed}{tag}"
 
 
 def matched_rate(proposals: pl.DataFrame, hours: pl.DataFrame) -> float:
@@ -71,7 +77,10 @@ def random_proposals(hours: pl.DataFrame, cfg: RandomEntryConfig, symbol: str) -
     df = hours.sort("time").select((pl.col("time") + pl.duration(hours=1)).alias("time"), "mid_close")
     t_us = df["time"].dt.epoch("us").to_numpy()
     fire = _uniform(cfg.seed, 1, t_us) < cfg.rate
-    side = np.where(_uniform(cfg.seed, 2, t_us) < 0.5, 1, -1).astype(np.int8)
+    if cfg.side:
+        side = np.full(len(t_us), cfg.side, dtype=np.int8)
+    else:
+        side = np.where(_uniform(cfg.seed, 2, t_us) < 0.5, 1, -1).astype(np.int8)
     return finish_proposals(
         df.with_columns(pl.Series("side", side), pl.Series("fire", fire))
         .filter(pl.col("fire"))

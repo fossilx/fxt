@@ -14,14 +14,14 @@ from fxtapps.research.cli import cli, discover
 from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
 from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
-from fxtapps.research.trade_manager.p01_rule_baselines.study import BaselineResults, study_from_market
+from fxtapps.research.trade_manager.p01_rule_baselines.study import BaselineResults, run_study, study_from_market
 
-NOTEBOOKS = sorted((Path(__file__).parents[3] / "src" / "fxtapps" / "research" / "trade_manager"
-                    / "p01_rule_baselines" / "notebooks").glob("*.ju.py"))
+NOTEBOOKS = sorted((Path(__file__).parents[3] / "src" / "fxtapps" / "research" / "trade_manager").glob(
+    "*/notebooks/*.ju.py"))
 
 
 def test_group_is_discovered():
-    assert discover()["trade_manager"] == ["p01_rule_baselines"]
+    assert discover()["trade_manager"] == ["p01_rule_baselines", "p02_policy_bandit"]
     assert PROJECT.key == "trade_manager/p01_rule_baselines"
     assert "results" not in PROJECT.data_dirs
 
@@ -48,6 +48,17 @@ def test_config():
     assert [p.name for p in two.policy_objects()] == ["trail_only[wide]", "fixed[3R]"]
     with pytest.raises(ValueError):
         BaselineConfig(policies=({"kind": "nope"},))
+    # a synthetic run never shares a folder with a real one
+    assert BaselineConfig(data="synthetic").hash != cfg.hash
+    assert BaselineConfig(sides="long").hash != cfg.hash and BaselineConfig(sides="long").side_value == 1
+
+
+def test_one_sided_study_has_a_one_sided_control():
+    cfg = BaselineConfig(data="synthetic", synthetic_years=(2021, 2021), sides="short",
+                         policies=({"kind": "fixed", "tp_r": 2.0},), random_seeds=1)
+    res = run_study(None, cfg)
+    assert set(res.proposals["side"].unique()) == {-1}
+    assert set(res.proposals["kind"].unique()) == {"real", "random"}
 
 
 @pytest.fixture(scope="module")

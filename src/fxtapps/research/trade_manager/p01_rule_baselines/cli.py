@@ -9,6 +9,8 @@ trade_manager/p01_rule_baselines: cli
     pixi run research trade_manager p01_rule_baselines run                          # EURJPY, all years but 2024
     pixi run research trade_manager p01_rule_baselines run -s EURJPY -s USDJPY --years 2016-2023
     pixi run research trade_manager p01_rule_baselines run -s GBPJPY --channel 55 --seeds 5
+    pixi run research trade_manager p01_rule_baselines run -s EURJPY --side long        # longs only (control too)
+    pixi run research trade_manager p01_rule_baselines run --synthetic                  # random walk, no lake
     pixi run research trade_manager p01_rule_baselines show                         # saved results
     pixi run research trade_manager p01_rule_baselines brief HASH                   # one result as markdown
 
@@ -63,19 +65,23 @@ def cli():
 @click.option("--stop-atr", default=2.0, show_default=True, help="initial stop, in ATRs")
 @click.option("--fade", is_flag=True, help="trade against the breakout")
 @click.option("--seeds", default=3, show_default=True, help="random-proposal controls per symbol")
+@click.option("--side", type=click.Choice(["both", "long", "short"]), default="both", show_default=True,
+              help="restrict real and random proposals to one side")
+@click.option("--synthetic", is_flag=True, help="random-walk bars instead of the lake (a separate config hash)")
 @click.option("--no-save", is_flag=True)
-def run(symbols, years, channel, stop_atr, fade, seeds, no_save):
+def run(symbols, years, channel, stop_atr, fade, seeds, side, synthetic, no_save):
     """ Run the study and save it. """
     from fxt.manager.sources import DonchianConfig
     from fxt.services import get_lake
 
     from .study import run_study
 
-    cfg = BaselineConfig(symbols=symbols, years=_years(years), random_seeds=seeds,
+    cfg = BaselineConfig(symbols=symbols, years=_years(years), random_seeds=seeds, sides=side,
+                         data="synthetic" if synthetic else "lake",
                          source=DonchianConfig(channel=channel, stop_atr=stop_atr,
                                                side_rule="fade" if fade else "follow"))
     with console.status(cfg.label()) as status:
-        res = run_study(get_lake(), cfg, progress=lambda m: status.update(f"{cfg.label()}: {m}"))
+        res = run_study(None if synthetic else get_lake(), cfg, progress=lambda m: status.update(f"{cfg.label()}: {m}"))
     s = res.summary()
     t = Table(*["kind", "policy", "trades", "net_r", "t_naive", "hit_rate", "payoff", "cost_bp", "hours_held"])
     for r in s.iter_rows(named=True):

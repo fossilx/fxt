@@ -14,7 +14,8 @@ Spec: claude/2026-12-07-trade-manager-spec.md (project docs).
     trade_manager/
     ├── __init__.py                 this file
     ├── common/                     GROUP (shared code goes here when a second project needs it)
-    ╰── p01_rule_baselines/         rule policies on Donchian proposals vs random proposals
+    ├── p01_rule_baselines/         rule policies on Donchian proposals vs random proposals
+    ╰── p02_policy_bandit/          can entry conditions pick the policy? (contextual bandit, walk-forward)
 
 Ground rules for every project in the group:
 

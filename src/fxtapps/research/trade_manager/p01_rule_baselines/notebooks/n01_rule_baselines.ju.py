@@ -51,8 +51,11 @@
 # - `years`: `()` = all; or e.g. `tuple(range(2016, 2024))`.
 # - `source`: the Donchian channel (hourly bars) and the initial stop in ATRs.
 # - `broker`: costs, decision interval, trailing distances, weekend rule.
-# - `SYNTHETIC = True` runs everything on a random walk instead of the lake
-#   (no data needed; every policy should lose about the spread).
+# - `sides`: `"both"`, or `"long"` / `"short"` to study one side (the random
+#   control is then one-sided too, so a pair's drift shows up in it as well).
+# - `data="synthetic"` runs everything on a random walk instead of the lake
+#   (no data needed; every policy should lose about the spread). It's part of
+#   the config hash, so a synthetic run never overwrites a real result.
 
 # %%
 from datetime import datetime, UTC
@@ -60,25 +63,23 @@ from datetime import datetime, UTC
 import polars as pl
 
 from fxt.manager.broker import BrokerConfig
-from fxt.manager.market import MarketData
 from fxt.manager.policies import Fixed, TrailOnly
 from fxt.manager.sources import DonchianConfig
-from fxt.manager.testing import random_walk_minutes
 from fxt.services import get_lake
 from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
 from fxtapps.research.trade_manager.p01_rule_baselines import plots
 from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
-from fxtapps.research.trade_manager.p01_rule_baselines.study import REAL, study_from_market, symbol_years
+from fxtapps.research.trade_manager.p01_rule_baselines.study import REAL, load_markets, study_from_market
 
 pl.Config.set_tbl_rows(40)
 pl.Config.set_tbl_cols(20)
 pl.Config.set_fmt_float("mixed")
 
-SYNTHETIC = False
-
 cfg = BaselineConfig(
+    data="lake",                                # "lake" or "synthetic"
     symbols=("EURJPY",),
+    sides="both",                               # "both", "long", "short"
     years=(),                                   # () = all years with 1MIN bars, minus exclude_years
     source=DonchianConfig(channel=20, stop_atr=2.0, side_rule="follow"),
     broker=BrokerConfig(
@@ -132,15 +133,11 @@ pl.DataFrame({"policy": [p.name for p in cfg.policy_objects()],
 #
 # ## 3. Market data and proposals
 #
-# Minute bars (both sides) and hourly bars per pair. With `SYNTHETIC`, a random
-# walk stands in for each pair.
+# Minute bars (both sides) and hourly bars per pair. With `data="synthetic"`, a
+# random walk stands in for each pair.
 
 # %%
-if SYNTHETIC:
-    mds = {s: MarketData.from_frames(s, random_walk_minutes(2019, 2021, seed=i)) for i, s in enumerate(cfg.symbols)}
-else:
-    lake = get_lake()
-    mds = {s: MarketData.load(lake, s, symbol_years(lake, cfg, s)) for s in cfg.symbols}
+mds = load_markets(cfg, get_lake() if cfg.data == "lake" else None)
 md = mds[SYMBOL]
 {s: (m.years[0], m.years[-1], len(m)) for s, m in mds.items()}
 
@@ -152,6 +149,8 @@ md = mds[SYMBOL]
 from fxt.manager.sources import donchian_proposals
 
 props = donchian_proposals(md.hours, cfg.source, SYMBOL)
+if cfg.side_value:
+    props = props.filter(pl.col("side") == cfg.side_value)
 (props.group_by(pl.col("time").dt.year().alias("year"))
  .agg(pl.len().alias("proposals"), (pl.col("side") == 1).mean().alias("long_share"))
  .sort("year"))
@@ -215,6 +214,13 @@ plots.year_heatmap(res)
 
 # %%
 res.by("symbol").select("policy", "symbol", "trades", "net_r", "t_naive", "hit_rate", "payoff")
+
+# %% [markdown]
+# Longs and shorts separately (real proposals). With `sides="both"` this is the
+# first look at whether the two sides behave differently.
+
+# %%
+res.by("side").select("policy", "side", "trades", "net_r", "t_naive", "hit_rate", "payoff", "giveback_r")
 
 # %% [markdown]
 # ### How trades end

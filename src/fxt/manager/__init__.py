@@ -16,7 +16,8 @@ sides is the proposals table (contract.py).
     ├── market.py           MarketData: bid/ask 1MIN bars + hourly ATR + the weekend window
     ├── broker.py           BrokerConfig, Action, TradeState, simulate_episode, run_policy
     ├── policies.py         rule policies (the baselines an agent has to beat)
-    ├── metrics.py          summary tables per policy / year
+    ├── metrics.py          summary tables per policy / year, week-clustered t
+    ├── features.py         entry features (point-in-time, side-aligned) for bandits / agents
     ├── testing.py          synthetic bid/ask minute bars for tests and demos
     ╰── sources/
         ├── donchian.py     Donchian channel breakout (Turtle-style), ATR stop, no take-profit

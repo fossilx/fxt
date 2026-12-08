@@ -26,6 +26,11 @@ proposal contract, the broker simulator and the rule policies, before any enviro
 - **Policies** (`fxt.manager.policies`): `fixed[2R]`, the v3 barrier `fixed[1R,48b]`,
   `trail_only[mid]`, `trail_only[wide]`, `breakeven_trail`, `partial_trail`, `time_decay`.
 - **Years:** every year with 1MIN bars except the lockbox (2024).
+- **Sides:** `sides="long"` / `"short"` (CLI `--side`) restricts real and random proposals to one
+  side, so each side can be studied on its own; the random control is then one-sided at the same
+  rate, which puts a pair's drift into the control too.
+- **Data:** `data="synthetic"` (CLI `--synthetic`) runs on random walks instead of the lake. It's in
+  the config hash, so a synthetic run never overwrites a real one.
 
 ## Code
 
@@ -78,7 +83,7 @@ runs/**/results/**/*.parquet
 `manual_studies/p01_breakouts`): `pixi run lab`, right-click the file → **Open With → Jupytext
 Notebook**. The first save writes the paired `.ipynb` (git-ignored) next to it.
 
-Set `SYNTHETIC = True` in the setup cell to run it on a random walk without the lake: every
+Set `data="synthetic"` in the setup cell to run it on a random walk without the lake: every
 policy should then lose about the spread, and the real and random rows should look alike.
 
 The notebook flows: setup → what is tested → proposals → results (summary, real vs random,
@@ -105,3 +110,8 @@ distributions, equity, years, exits) → single trades replayed → conclusions 
 
 - 2026-12-07: created; `fxt.manager` (contract, market, broker, policies, metrics, sources), study, CLI, n01 notebook.
 - 2026-12-07: results moved from `data/results/` to `results/` under the project's run folder (committable).
+- 2026-12-07: first real run, EURJPY 2013–2023 (`55f8f943a624`, made before `data` was hashed): best policy
+  breakeven_trail +0.016 R per trade (week-clustered t 0.8); entries add ~0.03 R over random, mostly longs;
+  policy differences about the same on random entries; hindsight best policy per trade ≈ +0.7 R.
+- 2026-12-07: config gains `data` (lake / synthetic) and `sides` (both / long / short); both are hashed, so the
+  default config's hash changed (rerun to get the new folder). Next: p02_policy_bandit.
