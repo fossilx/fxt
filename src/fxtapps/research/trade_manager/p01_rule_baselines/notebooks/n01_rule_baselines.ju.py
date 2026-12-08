@@ -23,8 +23,9 @@
 # spread out, there's something to learn.
 #
 # Every result is compared with **random proposals** at the same rate and with the
-# same stop rule. Management alone can't make random entries profitable, so the
-# random rows show what "no information" looks like after costs.
+# same stop rule. The random rows show what "no information" looks like after
+# costs (on a pair with a trend, random entries on the trend's side can still
+# profit; the conclusions report the two sides separately).
 #
 # The notebook goes in order:
 #
@@ -293,9 +294,11 @@ print(res.brief()[:3000])
 # %% [markdown]
 # ### Reading the results
 #
-# 1. **Random rows first.** Every policy should lose roughly the spread on random
-#    proposals (cost_bp, converted to R). A clearly positive random row means a
-#    simulator problem, not a discovery.
+# 1. **Random rows first.** On a pair without a strong trend, every policy should
+#    lose roughly the spread on random proposals (cost_bp, converted to R). On a
+#    trending pair, random longs or shorts can profit; check the per-side line in
+#    the conclusions before suspecting the simulator (which is tested on driftless
+#    random walks).
 # 2. **Real vs random** (`edge_r`, `beats`): this is the entry's contribution under
 #    each kind of management. Which policy has the largest edge says which way of
 #    managing suits these entries.

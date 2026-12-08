@@ -37,7 +37,9 @@ from fxt.manager.broker import EpisodeSet, run_policy
 from fxt.manager.market import MarketData, available_years
 from fxt.manager.metrics import exit_mix, summarize
 from fxt.manager.testing import random_walk_minutes
+from fxt.manager.indicators import TF_HOURS, resample
 from fxt.manager.sources import RandomEntryConfig, donchian_proposals, random_proposals
+from fxt.manager.sources.donchian import apply_trend_filter, trend_states
 from fxt.manager.sources.random_entry import matched_rate
 
 from .config import BaselineConfig
@@ -116,10 +118,16 @@ class BaselineResults:
             n_beat = int(vr["beats"].fill_null(False).sum())
             out.append(f"{n_beat} of {vr.height} policies do better on the real proposals than on every random seed "
                        f"({int(vr['seeds'].max())} seeds)")
-            r = summarize(self.episodes.filter(pl.col("kind") == RANDOM), by=("policy",))
-            if (r["net_r"] > 0).any():
-                out.append("WARNING: some policy is profitable on random proposals; check the simulator before "
-                           "trusting anything else")
+            # random proposals on a trending pair pay one side (and trailing exits let that side's
+            # winners run), so a profit here isn't a simulator leak; leaks are tested on driftless
+            # walks (tests/fxt/manager). Report the sides so the drift is visible.
+            rnd = self.episodes.filter((pl.col("kind") == RANDOM) & pl.col("accepted") & (pl.col("policy") == best["policy"]))
+            if rnd.height:
+                lo = rnd.filter(pl.col("side") == 1)["net_r"].mean()
+                sh = rnd.filter(pl.col("side") == -1)["net_r"].mean()
+                if lo is not None and sh is not None:
+                    out.append(f"random proposals under {best['policy']}: longs {lo:+.3f}, shorts {sh:+.3f} R per trade "
+                               f"(a gap between the sides is the pair's drift)")
         yrs = self.by("year").filter(pl.col("policy") == best["policy"])
         if yrs.height > 1:
             pos = int((yrs["net_r"] > 0).sum())
@@ -198,6 +206,20 @@ def load_markets(cfg: BaselineConfig, lake: Lake | None = None) -> dict[str, Mar
             for s in cfg.symbols}
 
 
+def _random_rate(real: pl.DataFrame, hours: pl.DataFrame, cfg: BaselineConfig) -> float:
+    """ Firing rate per bar so the random control ends up about as large as the real proposals,
+        after the same side restriction and trend filter. """
+    src = cfg.source
+    if src.trend_filter == "none":
+        return matched_rate(real, hours, src.interval)
+    bars = resample(hours, TF_HOURS[src.interval]).select(pl.col("close_time").alias("time"))
+    st = trend_states(hours, bars, src)["trend"].fill_null(0)
+    want = 1 if src.trend_filter == "with" else -1
+    # a bar passes for a side s when trend * s == want; random sides are 50/50 unless the study is one-sided
+    passing = float((st * cfg.side_value == want).sum()) if cfg.side_value else 0.5 * float((st != 0).sum())
+    return min(1.0, real.height / passing) if passing > 0 else 0.0
+
+
 def _one_symbol(md: MarketData, cfg: BaselineConfig, progress: Callable[[str], None] | None):
     keep = [y for y in md.hours["time"].dt.year().unique().to_list() if cfg.keep_year(y)]
     hours = md.hours.filter(pl.col("time").dt.year().is_in(keep))
@@ -205,12 +227,16 @@ def _one_symbol(md: MarketData, cfg: BaselineConfig, progress: Callable[[str], N
     if cfg.side_value:
         real = real.filter(pl.col("side") == cfg.side_value)
     props = [real]
-    rate = matched_rate(real, hours)
+    rate = _random_rate(real, hours, cfg)
     if rate > 0:
         for seed in range(cfg.random_seeds):
             rc = RandomEntryConfig(rate=rate, seed=seed, atr_bars=cfg.source.atr_bars, stop_atr=cfg.source.stop_atr,
-                                   side=cfg.side_value)
-            props.append(random_proposals(hours, rc, md.symbol).with_columns(pl.lit(RANDOM).alias("kind")))
+                                   side=cfg.side_value, interval=cfg.source.interval)
+            rp = random_proposals(hours, rc, md.symbol)
+            if cfg.source.trend_filter != "none":
+                keep = apply_trend_filter(hours, rp.select("proposal_id", "time", "side"), cfg.source)["proposal_id"]
+                rp = rp.filter(pl.col("proposal_id").is_in(keep.implode()))
+            props.append(rp.with_columns(pl.lit(RANDOM).alias("kind")))
     allp = pl.concat(props, how="vertical")
     kinds = allp.select("proposal_id", "kind")
     sets = []

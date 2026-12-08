@@ -9,6 +9,7 @@
     md = MarketData.load(lake, "EURJPY", years=(2020, 2021))     # 1MIN + 1HOUR bars from the lake
     md = MarketData.from_frames("EURJPY", minutes, hours)        # from frames (tests, synthetic data)
     md.atr_at(t_us, bars=20)       -> ATR (mid, price units) known at t: the last hourly close <= t
+    md.atr_at(t_us, 20, bar_hours=4)  -> the same on 4-hour bars
     md.first_minute(t_us)          -> index of the first 1MIN bar opening at or after t (or None)
     md.blocked(close_hour, open_hour) -> bool per minute bar: inside the weekend window
 
@@ -100,20 +101,15 @@ def hourly_from_minutes(minutes: pl.DataFrame) -> pl.DataFrame:
 #!================================================================================(80)
 #! derived series
 #!--------------------------------------------------------------------------------(80)
-def atr_table(hours: pl.DataFrame, bars: int = 20) -> pl.DataFrame:
-    """ close_time, atr: rolling mean of the mid true range over `bars` hourly bars of data,
-        stamped at each bar's close (open + 1h). Warmup rows are dropped. """
+def atr_table(hours: pl.DataFrame, bars: int = 20, bar_hours: int = 1) -> pl.DataFrame:
+    """ close_time, atr: rolling mean of the mid true range over `bars` bars of data, stamped at
+        each bar's close. bar_hours = 1 uses the hourly bars; 4 / 24 resample them first
+        (fxt.manager.indicators.resample: FX day from 22:00 UTC). Warmup rows are dropped. """
     if bars < 1:
         raise ValueError("bars must be >= 1")
-    prev = pl.col("mid_close").shift(1)
-    tr = pl.max_horizontal(pl.col("mid_high"), prev) - pl.min_horizontal(pl.col("mid_low"), prev)
-    return (
-        hours.sort("time")
-        .with_columns(tr.fill_null(pl.col("mid_high") - pl.col("mid_low")).alias("tr"))
-        .with_columns(pl.col("tr").rolling_mean(bars, min_samples=bars).alias("atr"))
-        .select((pl.col("time") + pl.duration(hours=1)).alias("close_time"), "atr")
-        .drop_nulls()
-    )
+    from .indicators import atr_of, resample
+    b = resample(hours, bar_hours)
+    return b.with_columns(atr_of(b, bars).alias("atr")).select("close_time", "atr").drop_nulls()
 
 
 def weekend_mask(t_us: np.ndarray, close_hour: int = 20, open_hour: int = 22) -> np.ndarray:
@@ -155,7 +151,7 @@ class MarketData:
             raise ValueError("minute bar times must be unique")
         for c in SIDES_OHLC:
             setattr(self, c, self.minutes[c].to_numpy().astype(np.float64))
-        self._atr: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        self._atr: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
         self._blocked: dict[tuple[int, int], np.ndarray] = {}
 
     #!-- constructors
@@ -177,15 +173,16 @@ class MarketData:
     def __len__(self) -> int:
         return len(self.t)
 
-    def atr_series(self, bars: int) -> tuple[np.ndarray, np.ndarray]:
-        if bars not in self._atr:
-            a = atr_table(self.hours, bars)
-            self._atr[bars] = (_us(a["close_time"]), a["atr"].to_numpy())
-        return self._atr[bars]
+    def atr_series(self, bars: int, bar_hours: int = 1) -> tuple[np.ndarray, np.ndarray]:
+        key = (bars, bar_hours)
+        if key not in self._atr:
+            a = atr_table(self.hours, bars, bar_hours)
+            self._atr[key] = (_us(a["close_time"]), a["atr"].to_numpy())
+        return self._atr[key]
 
-    def atr_at(self, t_us: int, bars: int = 20) -> float:
-        """ ATR known at t: from the last hourly bar that closed at or before t. NaN if none. """
-        ct, a = self.atr_series(bars)
+    def atr_at(self, t_us: int, bars: int = 20, bar_hours: int = 1) -> float:
+        """ ATR known at t: from the last bar (of `bar_hours` hours) that closed at or before t. NaN if none. """
+        ct, a = self.atr_series(bars, bar_hours)
         i = int(np.searchsorted(ct, t_us, side="right")) - 1
         return float(a[i]) if i >= 0 else float("nan")
 

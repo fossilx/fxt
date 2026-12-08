@@ -21,7 +21,7 @@ NOTEBOOKS = sorted((Path(__file__).parents[3] / "src" / "fxtapps" / "research" /
 
 
 def test_group_is_discovered():
-    assert discover()["trade_manager"] == ["p01_rule_baselines", "p02_policy_bandit"]
+    assert discover()["trade_manager"] == ["p01_rule_baselines", "p02_policy_bandit", "p03_entry_context"]
     assert PROJECT.key == "trade_manager/p01_rule_baselines"
     assert "results" not in PROJECT.data_dirs
 

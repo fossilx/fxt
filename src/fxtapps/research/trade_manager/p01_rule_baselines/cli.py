@@ -11,6 +11,9 @@ trade_manager/p01_rule_baselines: cli
     pixi run research trade_manager p01_rule_baselines run -s GBPJPY --channel 55 --seeds 5
     pixi run research trade_manager p01_rule_baselines run -s EURJPY --side long        # longs only (control too)
     pixi run research trade_manager p01_rule_baselines run --synthetic                  # random walk, no lake
+    pixi run research trade_manager p01_rule_baselines run -s EURJPY --interval 4HOUR   # 4-hour Donchian + 4h ATR
+    pixi run research trade_manager p01_rule_baselines run -s EURJPY --trend-filter with --trend-tf 1DAY
+    pixi run research trade_manager p01_rule_baselines run -p breakeven_trail -s GBPJPY  # one policy (defaults)
     pixi run research trade_manager p01_rule_baselines show                         # saved results
     pixi run research trade_manager p01_rule_baselines brief HASH                   # one result as markdown
 
@@ -68,18 +71,31 @@ def cli():
 @click.option("--side", type=click.Choice(["both", "long", "short"]), default="both", show_default=True,
               help="restrict real and random proposals to one side")
 @click.option("--synthetic", is_flag=True, help="random-walk bars instead of the lake (a separate config hash)")
+@click.option("--interval", type=click.Choice(["1HOUR", "4HOUR"]), default="1HOUR", show_default=True,
+              help="Donchian bars; 4HOUR also sets the broker's ATR to 4-hour bars")
+@click.option("--trend-filter", type=click.Choice(["none", "with", "against"]), default="none", show_default=True,
+              help="keep only breakouts with / against the trend state on --trend-tf")
+@click.option("--trend-tf", type=click.Choice(["1HOUR", "4HOUR", "1DAY"]), default="1DAY", show_default=True)
+@click.option("-p", "--policy", "policies", multiple=True,
+              help="policy kind with its default parameters (fixed, trail_only, breakeven_trail, partial_trail, "
+                   "time_decay); repeat for several; default: the seven default policies")
 @click.option("--no-save", is_flag=True)
-def run(symbols, years, channel, stop_atr, fade, seeds, side, synthetic, no_save):
+def run(symbols, years, channel, stop_atr, fade, seeds, side, synthetic, interval, trend_filter, trend_tf, policies,
+        no_save):
     """ Run the study and save it. """
+    from fxt.manager.broker import BrokerConfig
     from fxt.manager.sources import DonchianConfig
     from fxt.services import get_lake
 
     from .study import run_study
 
     cfg = BaselineConfig(symbols=symbols, years=_years(years), random_seeds=seeds, sides=side,
+                         policies=tuple({"kind": k} for k in policies),
                          data="synthetic" if synthetic else "lake",
                          source=DonchianConfig(channel=channel, stop_atr=stop_atr,
-                                               side_rule="fade" if fade else "follow"))
+                                               side_rule="fade" if fade else "follow", interval=interval,
+                                               trend_filter=trend_filter, trend_tf=trend_tf),
+                         broker=BrokerConfig(atr_hours=4 if interval == "4HOUR" else 1))
     with console.status(cfg.label()) as status:
         res = run_study(None if synthetic else get_lake(), cfg, progress=lambda m: status.update(f"{cfg.label()}: {m}"))
     s = res.summary()

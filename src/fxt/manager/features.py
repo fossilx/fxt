@@ -29,6 +29,18 @@ across a gap longer than `max_gap_hours` are left out of volatility.
 multiplied by the proposal's side, so "+" always means "price already moved the way
 the trade bets". `side` itself is a feature too, so a model can still treat longs
 and shorts differently.
+
+Context features (`context_features`, config `ContextConfig`): classic chart reading
+from `fxt.manager.indicators`, all side-aligned and known at the proposal time.
+
+    trend_{1h,4h,1d}     +1 trend in the trade's direction, -1 against it, 0 neither (MA 20/50 + slope)
+    ma_dist_{1h,4h,1d}   distance from the 50-bar average in ATRs, + = on the trade's side of it
+    room_atr             distance to the nearest support/resistance zone *ahead* of the trade
+                         (resistance above a long, support below a short), in ATRs of the zone timeframe
+    room_strength        how many swings make up that zone (0 = none within the lookback)
+    back_atr             distance to the nearest zone *behind* the trade (support under a long);
+                         after a breakout this is usually the level just broken
+    back_strength        its swing count
 """
 
 #!================================================================================(80)
@@ -38,9 +50,17 @@ from __future__ import annotations
 
 import polars as pl
 
+from pydantic import BaseModel, ConfigDict, Field
+
+from fxt.core.hashing import content_hash
+
+from .indicators import TF_HOURS, atr_of, pivots, resample, sr_at, trend_table
 from .market import atr_table
 
-__all__ = ["BAR_FEATURES", "SIGNED", "ENTRY_FEATURES", "bar_features", "entry_features"]
+__all__ = [
+    "BAR_FEATURES", "SIGNED", "ENTRY_FEATURES", "bar_features", "entry_features", "ContextConfig",
+    "CONTEXT_FEATURES", "context_features",
+]
 
 RET_H = (1, 4, 24, 120)
 SIGNED: tuple[str, ...] = (*(f"ret_{h}_z" for h in RET_H), "range_pos_24", "range_pos_120", "trend_eff_24")
@@ -104,4 +124,72 @@ def entry_features(hours: pl.DataFrame, proposals: pl.DataFrame, *, weekend_clos
             pl.when(mow < fri).then(fri - mow).otherwise(0).cast(pl.Float64).alias("minutes_to_weekend"),
         )
         .select("proposal_id", *ENTRY_FEATURES)
+    )
+
+
+#!================================================================================(80)
+#! context features
+#!--------------------------------------------------------------------------------(80)
+TREND_TFS: tuple[str, ...] = ("1HOUR", "4HOUR", "1DAY")
+_TF_TAG = {"1HOUR": "1h", "4HOUR": "4h", "1DAY": "1d"}
+CONTEXT_FEATURES: tuple[str, ...] = (
+    *(f"trend_{_TF_TAG[t]}" for t in TREND_TFS), *(f"ma_dist_{_TF_TAG[t]}" for t in TREND_TFS),
+    "room_atr", "room_strength", "back_atr", "back_strength",
+)
+
+
+class ContextConfig(BaseModel):
+    """ Parameters of the context features: textbook defaults, fixed before use. """
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    ma_fast: int = Field(20, ge=2)
+    ma_slow: int = Field(50, ge=3)
+    atr_n: int = Field(14, ge=2)
+    slope_k: int = Field(5, ge=1)
+    sr_tf: str = "4HOUR"
+    pivot_k: int = Field(3, ge=1)
+    #: swings from this many bars of the S/R timeframe back (180 x 4h = 30 trading days)
+    sr_lookback_bars: int = Field(180, ge=10)
+    zone_atr: float = Field(0.5, gt=0)
+    cap_atr: float = Field(10.0, gt=0)
+
+    @property
+    def hash(self) -> str:
+        return content_hash("manager/ContextConfig@1", self.model_dump(mode="json"))
+
+
+def context_features(hours: pl.DataFrame, proposals: pl.DataFrame, cfg: ContextConfig | None = None) -> pl.DataFrame:
+    """ proposal_id + CONTEXT_FEATURES (side-aligned). Proposals before the warmup of any part get no row. """
+    cfg = cfg or ContextConfig()
+    if cfg.sr_tf not in TF_HOURS:
+        raise ValueError(f"sr_tf must be one of {sorted(TF_HOURS)}")
+    p = proposals.select("proposal_id", "time", "side").sort("time")
+    out = p
+    for tf in TREND_TFS:
+        tag = _TF_TAG[tf]
+        tt = trend_table(resample(hours, TF_HOURS[tf]), cfg.ma_fast, cfg.ma_slow, cfg.atr_n, cfg.slope_k)
+        out = out.join_asof(tt.rename({"ma_dist": f"ma_dist_{tag}", "trend": f"trend_{tag}"}).sort("close_time"),
+                            left_on="time", right_on="close_time", strategy="backward").drop("close_time")
+    # price at the proposal: the close of the last hourly bar at or before it
+    px = hours.sort("time").select((pl.col("time") + pl.duration(hours=1)).alias("close_time"), "mid_close")
+    out = out.join_asof(px, left_on="time", right_on="close_time", strategy="backward").drop("close_time")
+    sb = resample(hours, TF_HOURS[cfg.sr_tf])
+    pv = pivots(sb, cfg.pivot_k, cfg.atr_n)
+    sb_atr = sb.sort("time").with_columns(atr_of(sb, cfg.atr_n).alias("atr")).select("close_time", "atr").drop_nulls()
+    sr = sr_at(pv, sb_atr, out["time"], out["mid_close"].to_numpy(),
+               lookback_hours=cfg.sr_lookback_bars * TF_HOURS[cfg.sr_tf], zone_atr=cfg.zone_atr, cap_atr=cfg.cap_atr)
+    out = pl.concat([out, sr], how="horizontal")
+    long = pl.col("side") > 0
+    return (
+        out.with_columns(
+            *(pl.col(f"trend_{_TF_TAG[t]}") * pl.col("side") for t in TREND_TFS),
+            *(pl.col(f"ma_dist_{_TF_TAG[t]}") * pl.col("side") for t in TREND_TFS),
+            pl.when(long).then(pl.col("above_atr")).otherwise(pl.col("below_atr")).alias("room_atr"),
+            pl.when(long).then(pl.col("above_strength")).otherwise(pl.col("below_strength")).alias("room_strength"),
+            pl.when(long).then(pl.col("below_atr")).otherwise(pl.col("above_atr")).alias("back_atr"),
+            pl.when(long).then(pl.col("below_strength")).otherwise(pl.col("above_strength")).alias("back_strength"),
+        )
+        .with_columns(pl.col(c).cast(pl.Float64) for c in CONTEXT_FEATURES)
+        .drop_nulls(subset=list(CONTEXT_FEATURES))
+        .filter(pl.all_horizontal(pl.col(c).is_finite() for c in CONTEXT_FEATURES))
+        .select("proposal_id", *CONTEXT_FEATURES)
     )

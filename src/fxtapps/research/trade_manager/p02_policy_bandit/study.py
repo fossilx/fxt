@@ -49,6 +49,7 @@ from fxt.manager.market import HOUR_COLUMNS, load_bars
 from fxt.manager.metrics import clustered_mean
 
 from ..common import results_dir
+from ..common.tools import fit_predict, md_table
 from ..p01_rule_baselines import PROJECT as P01
 from ..p01_rule_baselines.study import BaselineResults, symbol_years, synthetic_market
 from .config import VARIANTS, BanditConfig
@@ -122,31 +123,6 @@ def build_dataset(base: BaselineResults, lake: Lake | None = None) -> Dataset:
     # `side` is one of ENTRY_FEATURES (as a float); it doubles as the identifier column
     return Dataset(base, policies, rows.select("proposal_id", "kind", "symbol", "time", "year", "end_time",
                                                *ENTRY_FEATURES, *(R_PREFIX + p for p in policies)))
-
-
-#!================================================================================(80)
-#! models
-#!--------------------------------------------------------------------------------(80)
-def _fit_predict(xtr: np.ndarray, ytr: np.ndarray, xte: np.ndarray, cfg: BanditConfig) -> tuple[np.ndarray, np.ndarray]:
-    """ Predictions for xte, and per-feature importance (gbm gain; |coef| x std for ridge). """
-    if cfg.model == "ridge":
-        mu, sd = xtr.mean(0), xtr.std(0)
-        sd[sd == 0] = 1.0
-        z = (xtr - mu) / sd
-        ym = ytr.mean()
-        a = cfg.ridge_alpha * len(ytr) / 1000.0
-        coef = np.linalg.solve(z.T @ z + a * np.eye(z.shape[1]), z.T @ (ytr - ym))
-        return ym + ((xte - mu) / sd) @ coef, np.abs(coef)
-    import lightgbm as lgb
-    g = cfg.gbm
-    params = {
-        "objective": "regression", "learning_rate": g.learning_rate, "num_leaves": g.num_leaves,
-        "max_depth": g.max_depth, "min_data_in_leaf": g.min_data_in_leaf, "lambda_l2": g.lambda_l2,
-        "feature_fraction": g.feature_fraction, "bagging_fraction": g.bagging_fraction, "bagging_freq": 1,
-        "seed": g.seed, "deterministic": True, "num_threads": 1, "verbose": -1,
-    }
-    booster = lgb.train(params, lgb.Dataset(xtr, ytr), num_boost_round=g.num_boost_round)
-    return booster.predict(xte), booster.feature_importance("gain")
 
 
 #!================================================================================(80)
@@ -266,9 +242,9 @@ class BanditResults:
         lines = [f"# trade_manager/p02_policy_bandit `{self.cfg.hash}`", "", f"- {self.cfg.label()}",
                  f"- kinds: {', '.join(self.cfg.kinds)}", "", "## Reading", ""]
         lines += [f"- {c}" for c in self.conclusions()]
-        lines += ["", "## Summary", "", _md(self.summary()), "", "## Hindsight references", "", _md(self.references())]
+        lines += ["", "## Summary", "", md_table(self.summary()), "", "## Hindsight references", "", md_table(self.references())]
         for kind in self.cfg.kinds:
-            lines += ["", f"## By year ({kind})", "", _md(self.by_year(kind))]
+            lines += ["", f"## By year ({kind})", "", md_table(self.by_year(kind))]
         return "\n".join(lines) + "\n"
 
     #!-- io
@@ -289,14 +265,6 @@ class BanditResults:
         d = Path(path)
         cfg = BanditConfig.model_validate(json.loads((d / "config.json").read_text()))
         return cls(cfg, *(pl.read_parquet(d / f"{n}.parquet") for n in ("decisions", "folds", "importance")))
-
-
-def _md(df: pl.DataFrame) -> str:
-    def f(v):
-        return f"{v:.3f}" if isinstance(v, float) else str(v)
-    head = "| " + " | ".join(str(c) for c in df.columns) + " |"
-    sep = "|" + "---|" * len(df.columns)
-    return "\n".join([head, sep, *("| " + " | ".join(f(v) for v in r) + " |" for r in df.iter_rows())])
 
 
 #!================================================================================(80)
@@ -326,7 +294,7 @@ def run_bandit(ds: Dataset, cfg: BanditConfig) -> BanditResults:
             ytr, yte = tr.select(ds.r_cols).to_numpy(), te.select(ds.r_cols).to_numpy()
             pred = np.empty_like(yte)
             for j, p in enumerate(pols):
-                pred[:, j], gain = _fit_predict(xtr, ytr[:, j], xte, cfg)
+                pred[:, j], gain = fit_predict(xtr, ytr[:, j], xte, cfg)
                 for f, g in zip(feats, gain, strict=True):
                     imp[(kind, f)] = imp.get((kind, f), 0.0) + float(g)
             bf = int(np.argmax(ytr.mean(0)))

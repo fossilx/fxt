@@ -19,7 +19,8 @@ proposal contract, the broker simulator and the rule policies, before any enviro
   close above the previous 20 bars' high = long, below their low = short, first close beyond the
   channel only. Initial stop 2 ATR. No take-profit.
 - **Control:** random proposals at the same rate per pair, random side, same stop rule, several
-  seeds (`sources.random_entry`). Management can't make random entries profitable.
+  seeds (`sources.random_entry`). On a pair with a trend, random entries on the trend's side can
+  profit, so the brief reports random results per side.
 - **Execution** (`fxt.manager.broker`): bid/ask fills on 1MIN bars, slippage on market fills,
   stops and trailing stops between decisions, gap fills at the open, stop beats take-profit in
   the same minute, flat before the weekend (Friday 20:00 UTC). Decisions once an hour.
@@ -115,3 +116,9 @@ distributions, equity, years, exits) → single trades replayed → conclusions 
   policy differences about the same on random entries; hindsight best policy per trade ≈ +0.7 R.
 - 2026-12-07: config gains `data` (lake / synthetic) and `sides` (both / long / short); both are hashed, so the
   default config's hash changed (rerun to get the new folder). Next: p02_policy_bandit.
+- 2026-12-07: six pairs run (per pair + pooled `7ae4f1c9538f`): no pair profitable after costs; management
+  differences ~0.02 R; costs 0.03–0.08 R; entry edge only on the yen pairs, in each pair's long-run direction.
+- 2026-12-08: Donchian `interval` (1HOUR / 4HOUR, with `BrokerConfig.atr_hours`), `trend_filter` (with /
+  against a trend state on 1HOUR / 4HOUR / 1DAY; the random control is filtered the same way, at a matched
+  rate), CLI `--interval`, `--trend-filter`, `--trend-tf`, `-p/--policy`. The "profitable on random" warning
+  is replaced by a per-side report (random entries on a trending pair's side can profit).

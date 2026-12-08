@@ -117,6 +117,8 @@ class BrokerConfig(BaseModel):
 
     #!-- risk scale
     atr_bars: int = Field(20, ge=1)
+    #: ATR on bars of this many hours (1 / 4 / 24); match the source's bars (4 for a 4-hour Donchian)
+    atr_hours: Literal[1, 4, 24] = 1
     default_stop_atr: float = Field(1.5, gt=0)
     min_stop_atr: float = Field(0.25, gt=0)
     #: trailing distances (ATR multiples) for TRAIL_TIGHT / MID / WIDE
@@ -572,7 +574,7 @@ def simulate_episode(prop: Mapping[str, Any], md: MarketData, policy: Policy, cf
         raise ValueError(f"proposal {prop['proposal_id']} is for {prop['symbol']}, market data is {md.symbol}")
     if cfg.flat_on_weekend and weekend_mask(np.array([t_us]), cfg.weekend_close_hour, cfg.weekend_open_hour)[0]:
         return decline("weekend")
-    atr = md.atr_at(t_us, cfg.atr_bars)
+    atr = md.atr_at(t_us, cfg.atr_bars, cfg.atr_hours)
     if not math.isfinite(atr) or atr <= 0:
         return decline("no_atr")
     i0 = md.first_minute(t_us)

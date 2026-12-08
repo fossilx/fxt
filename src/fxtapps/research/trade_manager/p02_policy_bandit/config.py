@@ -36,24 +36,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fxt.core.hashing import content_hash
 
+from ..common.tools import GBMParams
+
 __all__ = ["BanditConfig", "GBMParams", "VARIANTS", "CONFIG_TYPE"]
 
 CONFIG_TYPE = "trade_manager/p02_policy_bandit@1"
 VARIANTS: tuple[str, ...] = ("best_fixed", "select", "select_decline", "gate")
-
-
-class GBMParams(BaseModel):
-    """ Fixed, not tuned: tuning would be more trials on a few thousand trades. """
-    model_config = ConfigDict(frozen=True, extra="forbid")
-    num_boost_round: int = 150
-    learning_rate: float = 0.03
-    num_leaves: int = 7
-    max_depth: int = 3
-    min_data_in_leaf: int = 50
-    lambda_l2: float = 5.0
-    feature_fraction: float = 0.8
-    bagging_fraction: float = 0.8
-    seed: int = 42
 
 
 class BanditConfig(BaseModel):
