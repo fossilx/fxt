@@ -23,7 +23,7 @@ from fxt.manager.policies import BreakevenTrail, Fixed, PartialTrail, TimeDecay,
 from fxt.manager.testing import minute_bars, random_walk_minutes
 
 T0 = datetime(2024, 1, 9, 10, tzinfo=UTC)          # a Tuesday
-CFG = BrokerConfig(slippage_pips=0.0)
+CFG = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0)
 
 
 #!-- helpers
@@ -141,7 +141,7 @@ def test_proposal_stop_and_floor():
 
 def test_slippage_and_costs():
     md = _market(_ramp(150.0, -0.01, 40))
-    s = simulate_episode(_prop(), md, Fixed(tp_r=None), BrokerConfig(slippage_pips=0.5)).summary
+    s = simulate_episode(_prop(), md, Fixed(tp_r=None), BrokerConfig(min_stop_bp=0.0, slippage_pips=0.5)).summary
     assert s["entry_price"] == pytest.approx(150.015)
     assert s["net_r"] == pytest.approx((149.86 - 150.015) / 0.15)
     # costs: half spread + slippage on both fills = 2 x (0.01 + 0.005) price units
@@ -176,7 +176,7 @@ def test_trail_does_not_rise_on_its_own_bar():
 
 
 def test_partial_close_then_breakeven():
-    cfg = BrokerConfig(slippage_pips=0.0, decision_minutes=5)
+    cfg = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0, decision_minutes=5)
     path = np.r_[_ramp(150.0, 0.01, 30), _ramp(150.30, -0.01, 60)]
     md = _market(path)
     pol = Script({1: Action.CLOSE_HALF, 2: Action.STOP_BREAKEVEN})
@@ -193,7 +193,7 @@ def test_partial_close_then_breakeven():
 
 
 def test_invalid_actions_are_skipped_and_counted():
-    cfg = BrokerConfig(slippage_pips=0.0, decision_minutes=5)
+    cfg = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0, decision_minutes=5)
     md = _market(_ramp(150.0, -0.005, 25))           # below entry: breakeven can't be set
     ep = simulate_episode(_prop(), md, Script({1: Action.STOP_BREAKEVEN, 2: Action.CLOSE}), cfg)
     assert ep.summary["n_invalid"] == 1 and ep.summary["n_actions"] == 1
@@ -227,7 +227,7 @@ def test_weekend_close_and_decline():
 
 
 def test_max_hold():
-    cfg = BrokerConfig(slippage_pips=0.0, decision_minutes=5, max_hold_bars=3)
+    cfg = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0, decision_minutes=5, max_hold_bars=3)
     s = simulate_episode(_prop(), _market(np.full(60, 150.0)), Fixed(tp_r=None), cfg).summary
     assert s["exit_reason"] == "max_hold" and s["minutes_held"] == 15 and s["bars_held"] == 3
 
@@ -304,3 +304,12 @@ def test_check_proposals():
         check_proposals(p.with_columns(pl.lit(1.5).alias("confidence")))
     with pytest.raises(ProposalError):
         check_proposals(p.drop("source_id"))
+
+
+def test_absolute_stop_floor():
+    """ A tiny ATR (a pegged currency) can't shrink R below min_stop_bp. """
+    md = _market(_ramp(150.0, -0.01, 60))
+    s = simulate_episode(_prop(stop_loss=150.00), md, Fixed(tp_r=None), BrokerConfig(slippage_pips=0.0)).summary
+    assert s["stop_source"] == "floored" and s["r_price"] == pytest.approx(150.01 * 10e-4, rel=1e-9)
+    s = simulate_episode(_prop(), md, Fixed(tp_r=None), BrokerConfig(slippage_pips=0.0, min_stop_bp=50)).summary
+    assert s["stop_source"] == "default" and s["r_price"] == pytest.approx(150.01 * 50e-4, rel=1e-9)

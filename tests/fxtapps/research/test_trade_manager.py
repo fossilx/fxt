@@ -92,3 +92,30 @@ def test_notebooks_parse(nb):
     text = nb.read_text()
     assert "# %%" in text and "formats: ipynb,.ju.py:percent" in text
     ast.parse(text)
+
+
+def test_sources_exclusions_and_legacy_configs(tmp_path):
+    import json
+
+    from fxt.manager.sources import RSIRevertConfig
+    from fxtapps.research.trade_manager.p01_rule_baselines.study import study_from_market
+    assert isinstance(BaselineConfig(source={"kind": "rsi_revert"}).source, RSIRevertConfig)
+    # EURCHF under its floor is excluded, real and random
+    md = MarketData.from_frames("EURCHF", random_walk_minutes(2014, 2015, seed=1, start=1.2, vol=0.00005,
+                                                              spread=0.0002))
+    cfg = BaselineConfig(symbols=("EURCHF",), policies=({"kind": "breakeven_trail"},), random_seeds=1)
+    res = study_from_market({"EURCHF": md}, cfg)
+    assert res.proposals["time"].min().year == 2015 and res.proposals["time"].min().month >= 2
+    assert set(res.proposals["kind"].unique()) == {"real", "random"}
+    # a config saved before `kind`, `min_stop_bp` and `exclude` existed loads as what produced it
+    old = BaselineConfig().model_dump(mode="json")
+    del old["source"]["kind"], old["broker"]["min_stop_bp"], old["exclude"]
+    loaded = BaselineConfig.model_validate(old)
+    assert loaded.source.kind == "donchian" and loaded.broker.min_stop_bp == 0.0 and loaded.exclude == ()
+
+
+def test_cli_source_option():
+    r = CliRunner().invoke(cli, ["trade_manager", "p01_rule_baselines", "run", "--synthetic", "--source", "ma_cross",
+                                 "-p", "breakeven_trail", "--seeds", "1", "--no-save"])
+    assert r.exit_code == 0, r.output
+    assert "breakeven_trail" in r.output

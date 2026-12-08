@@ -38,9 +38,8 @@ from fxt.manager.market import MarketData, available_years
 from fxt.manager.metrics import exit_mix, summarize
 from fxt.manager.testing import random_walk_minutes
 from fxt.manager.indicators import TF_HOURS, resample
-from fxt.manager.sources import RandomEntryConfig, donchian_proposals, random_proposals
-from fxt.manager.sources.donchian import apply_trend_filter, trend_states
-from fxt.manager.sources.random_entry import matched_rate
+from fxt.manager.sources import RandomEntryConfig, build_proposals, random_proposals
+from fxt.manager.sources.bar import apply_trend_filter, trend_states
 
 from .config import BaselineConfig
 
@@ -206,33 +205,35 @@ def load_markets(cfg: BaselineConfig, lake: Lake | None = None) -> dict[str, Mar
             for s in cfg.symbols}
 
 
-def _random_rate(real: pl.DataFrame, hours: pl.DataFrame, cfg: BaselineConfig) -> float:
+def _random_rate(real: pl.DataFrame, hours: pl.DataFrame, cfg: BaselineConfig, symbol: str) -> float:
     """ Firing rate per bar so the random control ends up about as large as the real proposals,
-        after the same side restriction and trend filter. """
+        after the same exclusions, side restriction and trend filter. """
     src = cfg.source
+    bars = (resample(hours, TF_HOURS[src.interval]).select(pl.col("close_time").alias("time"))
+            .with_columns(pl.lit(symbol).alias("symbol")).filter(~cfg.excluded()))
     if src.trend_filter == "none":
-        return matched_rate(real, hours, src.interval)
-    bars = resample(hours, TF_HOURS[src.interval]).select(pl.col("close_time").alias("time"))
-    st = trend_states(hours, bars, src)["trend"].fill_null(0)
-    want = 1 if src.trend_filter == "with" else -1
-    # a bar passes for a side s when trend * s == want; random sides are 50/50 unless the study is one-sided
-    passing = float((st * cfg.side_value == want).sum()) if cfg.side_value else 0.5 * float((st != 0).sum())
+        passing = float(bars.height)
+    else:
+        st = trend_states(hours, bars, src)["trend"].fill_null(0)
+        want = 1 if src.trend_filter == "with" else -1
+        # a bar passes for a side s when trend * s == want; random sides are 50/50 unless the study is one-sided
+        passing = float((st * cfg.side_value == want).sum()) if cfg.side_value else 0.5 * float((st != 0).sum())
     return min(1.0, real.height / passing) if passing > 0 else 0.0
 
 
 def _one_symbol(md: MarketData, cfg: BaselineConfig, progress: Callable[[str], None] | None):
     keep = [y for y in md.hours["time"].dt.year().unique().to_list() if cfg.keep_year(y)]
     hours = md.hours.filter(pl.col("time").dt.year().is_in(keep))
-    real = donchian_proposals(hours, cfg.source, md.symbol).with_columns(pl.lit(REAL).alias("kind"))
+    real = build_proposals(hours, cfg.source, md.symbol).filter(~cfg.excluded()).with_columns(pl.lit(REAL).alias("kind"))
     if cfg.side_value:
         real = real.filter(pl.col("side") == cfg.side_value)
     props = [real]
-    rate = _random_rate(real, hours, cfg)
+    rate = _random_rate(real, hours, cfg, md.symbol)
     if rate > 0:
         for seed in range(cfg.random_seeds):
             rc = RandomEntryConfig(rate=rate, seed=seed, atr_bars=cfg.source.atr_bars, stop_atr=cfg.source.stop_atr,
                                    side=cfg.side_value, interval=cfg.source.interval)
-            rp = random_proposals(hours, rc, md.symbol)
+            rp = random_proposals(hours, rc, md.symbol).filter(~cfg.excluded())
             if cfg.source.trend_filter != "none":
                 keep = apply_trend_filter(hours, rp.select("proposal_id", "time", "side"), cfg.source)["proposal_id"]
                 rp = rp.filter(pl.col("proposal_id").is_in(keep.implode()))

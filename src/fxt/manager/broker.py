@@ -19,7 +19,7 @@ How an episode runs
 2. **Entry.** Fill at the open of the first 1MIN bar at or after the proposal time: a long buys
    the ask, a short sells the bid, plus slippage. Initial stop = the proposal's stop if it's on
    the right side and at least `min_stop_atr` ATR away, else `default_stop_atr` x ATR.
-   R = |entry - initial stop|.
+   R = |entry - initial stop|. The stop is never closer than `min_stop_atr` ATR nor `min_stop_bp` bp.
 3. **Decisions.** `policy.step(state)` is called once right after the fill and then at the first
    minute bar of every new `decision_minutes` clock period. It sees the state at the previous
    minute's close; its action executes at that minute's open.
@@ -121,6 +121,9 @@ class BrokerConfig(BaseModel):
     atr_hours: Literal[1, 4, 24] = 1
     default_stop_atr: float = Field(1.5, gt=0)
     min_stop_atr: float = Field(0.25, gt=0)
+    #: absolute floor on the initial stop distance, in bp of the entry price. ATR collapses when a
+    #: currency is pinned (EURCHF under the 1.20 floor: R ~ 2 bp), and R-multiples then explode
+    min_stop_bp: float = Field(10.0, ge=0)
     #: trailing distances (ATR multiples) for TRAIL_TIGHT / MID / WIDE
     trail_atr: tuple[float, float, float] = (0.5, 1.0, 2.0)
     #: STOP_LOCK_1R moves the stop to entry + lock_r x R
@@ -343,10 +346,11 @@ class _Run:
         self.s_entry = side * entry
         sl = _opt(prop.get("stop_loss"))
         dist = side * (entry - sl) if sl is not None else -1.0
+        floor = max(cfg.min_stop_atr * atr, cfg.min_stop_bp * 1e-4 * entry)
         if sl is None or dist <= 0:
-            stop, src = entry - side * cfg.default_stop_atr * atr, "default"
-        elif dist < cfg.min_stop_atr * atr:
-            stop, src = entry - side * cfg.min_stop_atr * atr, "floored"
+            stop, src = entry - side * max(cfg.default_stop_atr * atr, floor), "default"
+        elif dist < floor:
+            stop, src = entry - side * floor, "floored"
         else:
             stop, src = sl, "proposal"
         self.stop_price, self.stop_source = float(stop), src

@@ -77,3 +77,36 @@ def test_random_source():
     late = a.filter(pl.col("time").dt.month() >= 7)
     assert late.equals(b.filter(pl.col("time").dt.month() >= 7))
     assert not a.equals(random_proposals(md.hours, RandomEntryConfig(rate=rate, seed=4), "EURJPY"))
+
+
+#!-- classic sources
+def test_ma_cross_fires_once_per_cross():
+    from fxt.manager.sources import MACrossConfig, ma_cross_proposals
+    # a gentle decline (fast below slow), a rise (cross up), a fall (cross down)
+    closes = list(101 - 0.02 * np.arange(60)) + list(99.8 + 0.08 * np.arange(1, 41)) + list(103 - 0.08 * np.arange(1, 81))
+    p = ma_cross_proposals(_hours(closes), MACrossConfig(fast=5, slow=20), "EURJPY")
+    assert p["side"].to_list() == [1, -1]
+    assert T0 + timedelta(hours=60) < p["time"][0] < T0 + timedelta(hours=100) < p["time"][1]
+    with pytest.raises(ValueError):
+        MACrossConfig(fast=50, slow=20)
+
+
+def test_rsi_revert_fires_when_leaving_an_extreme():
+    from fxt.manager.sources import RSIRevertConfig, rsi_revert_proposals
+    closes = list(100 - 0.1 * np.arange(30)) + list(97.1 + 0.1 * np.arange(1, 60)) + list(103 - 0.1 * np.arange(1, 30))
+    p = rsi_revert_proposals(_hours(closes), RSIRevertConfig(n=14), "EURJPY")
+    assert p["side"].to_list() == [1, -1]                       # out of oversold, then out of overbought
+    f = rsi_revert_proposals(_hours(closes), RSIRevertConfig(n=14, side_rule="fade"), "EURJPY")
+    assert f["side"].to_list() == [-1, 1]
+    assert RSIRevertConfig().label == "rsi_14_30_70_follow"
+
+
+def test_bar_source_union_and_registry():
+    from pydantic import TypeAdapter
+
+    from fxt.manager.sources import BAR_SOURCES, BarSource, MACrossConfig, RSIRevertConfig
+    ta = TypeAdapter(BarSource)
+    assert isinstance(ta.validate_python({"kind": "ma_cross"}), MACrossConfig)
+    assert isinstance(ta.validate_python({"kind": "rsi_revert", "interval": "4HOUR"}), RSIRevertConfig)
+    assert set(BAR_SOURCES) == {"donchian", "ma_cross", "rsi_revert"}
+    assert len({c().hash for c in BAR_SOURCES.values()}) == 3

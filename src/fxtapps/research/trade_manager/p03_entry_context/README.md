@@ -94,6 +94,36 @@ change the picture. These are exploration, not confirmation.
   Random-proposal rows are reported alongside, to say whether a confirmed effect is entry-specific.
 - Accepted whatever it says, and recorded in this README and the spec.
 
+**Outcome (2026-12-08):** p01 `e68a7634fee0`, p03 `3ea28864c790`, all 23 pairs present. None of H1–H5
+confirmed (H1 +0.019 R, t 1.28; H2 +0.021, t 1.40; H3 +0.004, t 0.19; H4 +0.007, t 0.68; H5 −0.004, t −0.48:
+the development t 2.35 didn't replicate). Filter criterion **failed**: the entry+context gap (+0.110, t 3.59)
+is not larger than the entry-only gap (+0.113, t 3.85). Secondary: the entry-only filter replicates (accepts 4%,
+accepted −0.000 R vs declined −0.113 R, positive in 7 of 8 years, within pair-year +0.106, t 3.46; before costs
++0.091, t 3.01; no gap on random proposals), but its accepted trades only break even.
+
+### Pre-registration P2: 4-hour Donchian + the entry-feature filter (written 2026-12-08, before any run)
+
+The filter lifts hourly breakouts to breakeven; 4-hour bars halve costs as a share of R (development: 0.045 →
+0.022 R). P2 asks whether the two together make money.
+
+- **Pairs:** all 29 (the six development pairs and the 23 confirmation pairs). None has been run on 4-hour
+  bars with the filter; the 23 were used once, for the hourly confirmation. 2024 stays locked.
+- **Runs:** exactly one pooled p01 run and one p03 run, with the defaults in this patch (Donchian 20 on
+  4-hour bars, both sides, 3 random seeds, broker `atr_hours=4`, `min_stop_bp=10`, EURCHF floor period
+  excluded; `EntryContextConfig` defaults):
+  ```zsh
+  ALL=(-s AUDCAD -s AUDCHF -s AUDJPY -s AUDNZD -s AUDUSD -s CADCHF -s CADJPY -s CHFJPY -s EURAUD -s EURCAD
+       -s EURCHF -s EURGBP -s EURJPY -s EURNZD -s EURUSD -s GBPAUD -s GBPCAD -s GBPCHF -s GBPJPY -s GBPNZD
+       -s GBPUSD -s NZDCAD -s NZDCHF -s NZDJPY -s NZDUSD -s USDCAD -s USDCHF -s USDJPY -s USDSEK)
+  pixi run research trade_manager p01_rule_baselines run $ALL -p breakeven_trail --interval 4HOUR
+  pixi run research trade_manager p03_entry_context run --from <that hash>
+  ```
+- **Primary read-out:** real proposals, feature set `entry`: the accepted trades' mean net R is above 0 with
+  week-clustered t ≥ 2 (`t_accepted` in the filter table). Secondary: the gap's t ≥ 2; the same filter on
+  random proposals doesn't produce positive accepted trades. H1–H5 are reported but no longer tested.
+- Accepted whatever it says, and recorded here and in the spec. If it passes, the next check is the 2024
+  lockbox, once, with the same configs.
+
 ## Watch out for
 
 - **Warmup:** the daily SMA 50 + slope needs ~55 trading days, so the first two to three months of each
@@ -108,3 +138,5 @@ change the picture. These are exploration, not confirmation.
 
 - 2026-12-08: created; context features (trend 1h/4h/1d, S/R zones), hypotheses H1–H5, buckets,
   walk-forward filter (entry vs entry+context), pre-registration for the 23 unseen pairs.
+- 2026-12-08: development run `48f68bf1f388`; confirmation run `3ea28864c790` (outcome above). Buckets now
+  share cut points across real and random proposals; the filter table gains `t_accepted`. Pre-registration P2.

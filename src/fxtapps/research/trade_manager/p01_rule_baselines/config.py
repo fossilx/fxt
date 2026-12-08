@@ -11,6 +11,14 @@ trade_manager/p01_rule_baselines: config
     cfg.policy_objects()   -> [Fixed(...), TrailOnly(...), ...]   (default_policies() when `policies` is empty)
     cfg.hash               -> results folder name
 
+`source` is any bar source (`fxt.manager.sources.BarSource`: Donchian, MA cross,
+RSI reversion), chosen by its `kind`. Configs saved before sources had a kind load
+as Donchian, and before the broker had `min_stop_bp` as no floor (what produced them).
+
+`exclude` drops proposals (real and random) inside (symbol, start, end) windows,
+start inclusive, end exclusive, ISO dates UTC. The default removes EURCHF under the
+SNB's 1.20 floor: ATR there is near zero, so R-multiples are meaningless.
+
 `data` is part of the hash, so a synthetic run never lands in (or overwrites)
 the folder of a real one. `sides` restricts the study to longs or shorts: the
 random control is then one-sided too, at the same rate, so a pair's drift shows
@@ -25,14 +33,17 @@ config stays one plain hashable document; `kind` is a key of fxt.manager.policie
 #!--------------------------------------------------------------------------------(80)
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import polars as pl
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from fxt.core.hashing import content_hash
 from fxt.manager.broker import BrokerConfig
 from fxt.manager.policies import POLICIES, RulePolicy, default_policies
-from fxt.manager.sources import DonchianConfig
+from fxt.manager.sources import BarSource, DonchianConfig
 
 from ..common import LOCKBOX_YEAR
 
@@ -50,6 +61,7 @@ class BaselineConfig(BaseModel):
     synthetic_seed: int = Field(0, ge=0)
     synthetic_years: tuple[int, int] = (2016, 2021)   # 6 years: enough for p02 walk-forward folds
     symbols: tuple[str, ...] = ("EURJPY",)
+    exclude: tuple[tuple[str, str, str], ...] = (("EURCHF", "2011-09-06", "2015-02-01"),)
     #: () = every year with 1MIN bars, minus exclude_years
     years: tuple[int, ...] = ()
     exclude_years: tuple[int, ...] = (LOCKBOX_YEAR,)
@@ -57,7 +69,7 @@ class BaselineConfig(BaseModel):
     market: str = "forex"
 
     #!-- what runs
-    source: DonchianConfig = DonchianConfig()
+    source: BarSource = DonchianConfig()
     broker: BrokerConfig = BrokerConfig()
     #: "long" / "short" = only proposals on that side (real and random)
     sides: Literal["both", "long", "short"] = "both"
@@ -67,6 +79,23 @@ class BaselineConfig(BaseModel):
     random_seeds: int = Field(3, ge=0)
     #: keep every decision step (large); episode replays re-simulate instead
     keep_steps: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        """ Configs saved before sources had `kind` were Donchian; before `min_stop_bp` had no floor. """
+        if isinstance(data, dict):
+            data = dict(data)
+            src = data.get("source")
+            if isinstance(src, dict) and "kind" not in src:
+                data["source"] = {**src, "kind": "donchian"}
+            brk = data.get("broker")
+            if isinstance(brk, dict) and "min_stop_bp" not in brk:
+                data["broker"] = {**brk, "min_stop_bp": 0.0}
+            # a saved config (it has every field of its time) from before `exclude` excluded nothing
+            if "exclude" not in data and "keep_steps" in data:
+                data["exclude"] = ()
+        return data
 
     @field_validator("symbols")
     @classmethod
@@ -95,6 +124,15 @@ class BaselineConfig(BaseModel):
     @property
     def side_value(self) -> int:
         return {"both": 0, "long": 1, "short": -1}[self.sides]
+
+    def excluded(self) -> pl.Expr:
+        """ True for proposal rows (symbol, time) inside an `exclude` window. """
+        e = pl.lit(False)
+        for sym, start, end in self.exclude:
+            a = datetime.fromisoformat(start).replace(tzinfo=UTC)
+            b = datetime.fromisoformat(end).replace(tzinfo=UTC)
+            e = e | ((pl.col("symbol") == sym.upper()) & (pl.col("time") >= a) & (pl.col("time") < b))
+        return e
 
     def keep_year(self, year: int) -> bool:
         return (not self.years or year in self.years) and year not in self.exclude_years

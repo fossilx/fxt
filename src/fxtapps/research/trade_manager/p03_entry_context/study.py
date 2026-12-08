@@ -42,7 +42,7 @@ from ..common.tools import fit_predict, md_table
 from ..p01_rule_baselines.study import BaselineResults, symbol_years, synthetic_market
 from .config import FEATURE_SETS, HYPOTHESES, EntryContextConfig, Hypothesis
 
-__all__ = ["Dataset", "ContextResults", "build_dataset", "run_context", "compare_groups", "buckets"]
+__all__ = ["Dataset", "ContextResults", "build_dataset", "run_context", "compare_groups", "buckets", "bucket_cuts"]
 
 
 #!================================================================================(80)
@@ -108,14 +108,22 @@ def compare_groups(d: pl.DataFrame, h: Hypothesis) -> dict:
                   "diff": diff, "t": t}
 
 
-def buckets(d: pl.DataFrame, feature: str, q: int = 5) -> pl.DataFrame:
-    """ bucket, lo, hi, n, net_r: by value for features with <= 10 values, else by quantile. """
+def bucket_cuts(d: pl.DataFrame, feature: str, q: int = 5) -> list[float] | None:
+    """ Quantile cut points of `feature` in d (None = few distinct values: bucket by value). """
     if d[feature].n_unique() <= 10:
+        return None
+    return sorted({float(d[feature].quantile(i / q)) for i in range(1, q)})
+
+
+def buckets(d: pl.DataFrame, feature: str, q: int = 5, cuts: list[float] | None = None) -> pl.DataFrame:
+    """ bucket, lo, hi, n, net_r: by value for features with <= 10 values, else by quantile. Pass `cuts`
+        (from bucket_cuts on another frame) so several frames share the same buckets. """
+    cuts = cuts if cuts is not None else bucket_cuts(d, feature, q)
+    if cuts is None:
         return (d.group_by(pl.col(feature).alias("bucket")).agg(pl.col(feature).min().alias("lo"),
                                                                 pl.col(feature).max().alias("hi"), pl.len().alias("n"),
                                                                 pl.col("r").mean().alias("net_r"))
                 .with_columns(pl.col("bucket").cast(pl.String)).sort("lo"))
-    cuts = sorted({float(d[feature].quantile(i / q)) for i in range(1, q)})
     # bucket i holds cuts[i-1] < x <= cuts[i]
     idx = np.digitize(d[feature].to_numpy(), np.array(cuts), right=True)
     return (d.with_columns(pl.Series("bucket", [f"q{i + 1}" for i in idx]))
@@ -143,7 +151,9 @@ class ContextResults:
             row = {"feature_set": fs, "kind": kind, "proposals": d.height, "accept_rate": n_acc / d.height,
                    "r_all": float(d["r"].mean()), "r_accepted": float(d.filter(pl.col("accept"))["r"].mean())
                    if n_acc else None, "r_declined": float(d.filter(~pl.col("accept"))["r"].mean()) if n_dec else None,
-                   "gap": None, "t_gap": None, "years_gap_positive": None}
+                   "t_accepted": None, "gap": None, "t_gap": None, "years_gap_positive": None}
+            if n_acc >= 20:
+                row["t_accepted"] = clustered_mean(d.filter(pl.col("accept")), "r")[2]
             if n_acc >= 20 and n_dec >= 20:
                 fa, fd = n_acc / d.height, n_dec / d.height
                 z = d.with_columns(pl.when(pl.col("accept")).then(pl.col("r") / fa).otherwise(-pl.col("r") / fd)
@@ -180,8 +190,8 @@ class ContextResults:
                     continue
                 skill = "selection skill" if r["t_gap"] >= 2 else "no selection skill"
                 out.append(f"[{kind}] filter on {fs}: accepts {r['accept_rate']:.0%}, accepted {r['r_accepted']:+.3f} "
-                           f"vs declined {r['r_declined']:+.3f} R (gap {r['gap']:+.3f}, t {r['t_gap']:+.2f}: {skill}; "
-                           f"gap positive in {r['years_gap_positive']} years)")
+                           f"(t {r['t_accepted']:+.2f}) vs declined {r['r_declined']:+.3f} R (gap {r['gap']:+.3f}, "
+                           f"t {r['t_gap']:+.2f}: {skill}; gap positive in {r['years_gap_positive']} years)")
             if all(fs in q and q[fs]["gap"] is not None for fs in FEATURE_SETS):
                 d = q["entry+context"]["gap"] - q["entry"]["gap"]
                 out.append(f"[{kind}] adding the context features changes the filter's gap by {d:+.3f} R")
@@ -225,13 +235,17 @@ def _features(fs: str) -> list[str]:
 
 def run_context(ds: Dataset, cfg: EntryContextConfig) -> ContextResults:
     hyp, bkt, dec, imp = [], [], [], []
+    # buckets: cut points from the real proposals, shared by every kind, so their rows line up
+    ref = ds.rows.filter(pl.col("kind") == "real")
+    ref = ref if ref.height else ds.rows
+    cuts = {f: bucket_cuts(ref, f) for f in CONTEXT_FEATURES}
     for kind in cfg.kinds:
         d = ds.rows.filter(pl.col("kind") == kind)
         if d.height == 0:
             continue
         hyp += [{"kind": kind} | compare_groups(d, h) for h in HYPOTHESES]
         for f in CONTEXT_FEATURES:
-            bkt.append(buckets(d, f).with_columns(pl.lit(kind).alias("kind"), pl.lit(f).alias("feature")))
+            bkt.append(buckets(d, f, cuts=cuts[f]).with_columns(pl.lit(kind).alias("kind"), pl.lit(f).alias("feature")))
         years = sorted(d["year"].unique().to_list())
         first = cfg.first_test_year or (years[cfg.min_train_years] if len(years) > cfg.min_train_years else None)
         if first is None:

@@ -9,11 +9,14 @@
 A source turns hourly bars into a proposals table (fxt.manager.contract). Each
 is a hashed config plus a pure function `(hours, cfg, symbol) -> proposals`:
 
-    donchian.py       DonchianConfig, donchian_proposals: channel breakout, ATR stop, no take-profit
+    bar.py            BarSourceConfig: interval, ATR stop, side rule, trend filter (shared by the three below)
+    donchian.py       DonchianConfig, donchian_proposals: channel breakout (trend-following)
+    classic.py        MACrossConfig (EMA crossover, trend-following), RSIRevertConfig (RSI leaves
+                      an extreme zone, mean reversion)
     random_entry.py   RandomEntryConfig, random_proposals: same rate, random side, no information
 
-    SOURCES[cfg_type](hours, cfg, symbol)   -> proposals (any registered source)
-    build_proposals(hours, cfg, symbol)      -> the same, looked up by the config's type
+    build_proposals(hours, cfg, symbol)   -> proposals from any registered source config
+    BarSource                             -> pydantic type: any bar source, chosen by its `kind`
 """
 
 #!================================================================================(80)
@@ -22,22 +25,35 @@ is a hashed config plus a pure function `(hours, cfg, symbol) -> proposals`:
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Annotated
 
 import polars as pl
+from pydantic import Field
 
+from .bar import BarSourceConfig
 from .base import SourceConfig
+from .classic import MACrossConfig, RSIRevertConfig, ma_cross_proposals, rsi_revert_proposals
 from .donchian import DonchianConfig, donchian_proposals
 from .random_entry import RandomEntryConfig, random_proposals
 
 __all__ = [
-    "SourceConfig", "DonchianConfig", "donchian_proposals", "RandomEntryConfig", "random_proposals",
-    "SOURCES", "build_proposals",
+    "SourceConfig", "BarSourceConfig", "DonchianConfig", "donchian_proposals", "MACrossConfig",
+    "ma_cross_proposals", "RSIRevertConfig", "rsi_revert_proposals", "RandomEntryConfig", "random_proposals",
+    "SOURCES", "BAR_SOURCES", "BarSource", "build_proposals",
 ]
 
 SOURCES: dict[type[SourceConfig], Callable[..., pl.DataFrame]] = {
     DonchianConfig: donchian_proposals,
+    MACrossConfig: ma_cross_proposals,
+    RSIRevertConfig: rsi_revert_proposals,
     RandomEntryConfig: random_proposals,
 }
+
+#: kind -> config class, for the bar sources (the ones a study can use as its entry)
+BAR_SOURCES: dict[str, type[BarSourceConfig]] = {"donchian": DonchianConfig, "ma_cross": MACrossConfig,
+                                                 "rsi_revert": RSIRevertConfig}
+
+BarSource = Annotated[DonchianConfig | MACrossConfig | RSIRevertConfig, Field(discriminator="kind")]
 
 
 def build_proposals(hours: pl.DataFrame, cfg: SourceConfig, symbol: str) -> pl.DataFrame:

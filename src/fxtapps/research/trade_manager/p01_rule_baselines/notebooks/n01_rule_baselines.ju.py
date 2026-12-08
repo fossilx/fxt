@@ -50,7 +50,9 @@
 # - `symbols`: pairs, each loaded with every year of 1MIN bars except the lockbox (2024).
 #   One pair takes a few hundred MB of memory; for many pairs use the CLI.
 # - `years`: `()` = all; or e.g. `tuple(range(2016, 2024))`.
-# - `source`: the Donchian channel (hourly bars) and the initial stop in ATRs.
+# - `source`: the entry: `DonchianConfig` (channel breakout), `MACrossConfig` (EMA
+#   crossover) or `RSIRevertConfig` (RSI leaves an extreme zone), each with its
+#   interval, initial stop in ATRs and optional trend filter.
 # - `broker`: costs, decision interval, trailing distances, weekend rule.
 # - `sides`: `"both"`, or `"long"` / `"short"` to study one side (the random
 #   control is then one-sided too, so a pair's drift shows up in it as well).
@@ -65,7 +67,7 @@ import polars as pl
 
 from fxt.manager.broker import BrokerConfig
 from fxt.manager.policies import Fixed, TrailOnly
-from fxt.manager.sources import DonchianConfig
+from fxt.manager.sources import DonchianConfig, MACrossConfig, RSIRevertConfig
 from fxt.services import get_lake
 from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
@@ -82,7 +84,7 @@ cfg = BaselineConfig(
     symbols=("EURJPY",),
     sides="both",                               # "both", "long", "short"
     years=(),                                   # () = all years with 1MIN bars, minus exclude_years
-    source=DonchianConfig(channel=20, stop_atr=2.0, side_rule="follow"),
+    source=DonchianConfig(channel=20, stop_atr=2.0, side_rule="follow"),   # or MACrossConfig(), RSIRevertConfig()
     broker=BrokerConfig(
         decision_minutes=60,                    # the policy acts once an hour
         slippage_pips=0.2,                      # per market fill
@@ -101,11 +103,14 @@ cfg.label(), cfg.hash
 #
 # ## 2. What is being tested
 #
-# **Proposals** (`fxt.manager.sources.donchian`). On hourly mid bars, a long when
-# the close is above the highest high of the previous `channel` bars, a short when
-# below the lowest low. Only the first close beyond the channel fires (a run of
-# breakout bars is one proposal). Initial stop at `stop_atr` × ATR(20 hourly bars)
-# from the close. No take-profit: the policy decides how the trade ends.
+# **Proposals** (`fxt.manager.sources`), by default the Donchian breakout: on hourly
+# mid bars, a long when the close is above the highest high of the previous
+# `channel` bars, a short when below the lowest low. Only the first close beyond the
+# channel fires (a run of breakout bars is one proposal). The alternatives are an
+# EMA crossover (`MACrossConfig`, trend-following) and RSI leaving an extreme zone
+# (`RSIRevertConfig`, mean reversion). Initial stop at `stop_atr` × ATR(20 bars) from
+# the close. No take-profit: the policy decides how the trade ends. Proposals inside
+# `exclude` windows (by default EURCHF under its 2011–2015 floor) are dropped.
 #
 # **Random control** (`sources.random_entry`). Each hourly close fires with the
 # Donchian rate for that pair, random side, same stop rule. Several seeds.
@@ -147,9 +152,9 @@ md = mds[SYMBOL]
 # (triangles = entries, dashes = their initial stops).
 
 # %%
-from fxt.manager.sources import donchian_proposals
+from fxt.manager.sources import build_proposals
 
-props = donchian_proposals(md.hours, cfg.source, SYMBOL)
+props = build_proposals(md.hours, cfg.source, SYMBOL).filter(~cfg.excluded())
 if cfg.side_value:
     props = props.filter(pl.col("side") == cfg.side_value)
 (props.group_by(pl.col("time").dt.year().alias("year"))
