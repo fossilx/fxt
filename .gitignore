@@ -68,3 +68,5 @@ runs/**/data/
 runs/**/artifacts/
 runs/**/*.db-wal
 runs/**/*.db-shm
+
+#runs/**/results/**/*.parquet
