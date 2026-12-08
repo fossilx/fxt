@@ -65,6 +65,7 @@ from fxt.manager.policies import Fixed, TrailOnly
 from fxt.manager.sources import DonchianConfig
 from fxt.manager.testing import random_walk_minutes
 from fxt.services import get_lake
+from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
 from fxtapps.research.trade_manager.p01_rule_baselines import plots
 from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
@@ -270,15 +271,16 @@ plots.episode_chart(md, proposal(mid_pid), TrailOnly(trail="wide"), cfg.broker)
 # ## 6. Conclusions
 #
 # A first reading under fixed rules, the same for every config. Then the saved
-# result: a folder named by the config hash with the tables (parquet),
-# `summary.json` and `brief.md`.
+# result: `runs/trade_manager/p01_rule_baselines/results/<config hash>/` with the
+# tables (parquet), `config.json`, `summary.json` and `brief.md`. It sits outside
+# the git-ignored `data/` tree, so it can be committed.
 
 # %%
 for line in res.conclusions():
     print("-", line)
 
 # %%
-out = res.save(PROJECT.paths().ensure().data.dir("results"))
+out = res.save(results_dir(PROJECT))
 print(out)
 print(res.brief()[:3000])
 

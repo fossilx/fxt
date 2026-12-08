@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from fxt.manager.market import MarketData
 from fxt.manager.testing import random_walk_minutes
 from fxtapps.research.cli import cli, discover
+from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
 from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
 from fxtapps.research.trade_manager.p01_rule_baselines.study import BaselineResults, study_from_market
@@ -22,7 +23,13 @@ NOTEBOOKS = sorted((Path(__file__).parents[3] / "src" / "fxtapps" / "research" /
 def test_group_is_discovered():
     assert discover()["trade_manager"] == ["p01_rule_baselines"]
     assert PROJECT.key == "trade_manager/p01_rule_baselines"
-    assert "results" in PROJECT.data_dirs
+    assert "results" not in PROJECT.data_dirs
+
+
+def test_results_live_outside_data(tmp_path):
+    d = results_dir(PROJECT, tmp_path)
+    assert d == tmp_path / "trade_manager" / "p01_rule_baselines" / "results" and d.is_dir()
+    assert "data" not in d.relative_to(tmp_path).parts
 
 
 def test_cli_help():

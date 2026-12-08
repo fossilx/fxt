@@ -38,7 +38,8 @@ __all__ = ["PROJECT"]
 #!================================================================================(80)
 #! expected/required
 #!--------------------------------------------------------------------------------(80)
+#: results are not a data dir: they go to runs/trade_manager/p01_rule_baselines/results/<hash>/
+#: (common.results_dir), outside the git-ignored data/ tree
 PROJECT = project_from_module(__name__, group=GROUP, data_dirs={
-    "results": DataDir("BaselineResults folders, one per config hash (config.json, parquet tables, brief.md)"),
     "scratch": DataDir("notebook scratch; nothing depends on it"),
 })

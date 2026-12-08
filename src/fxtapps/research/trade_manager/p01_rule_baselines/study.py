@@ -12,7 +12,7 @@ trade_manager/p01_rule_baselines: the whole study in one call
     res.vs_random()                               # real vs each random seed, per policy
     res.by("year") / res.by("symbol")             # consistency
     res.conclusions()                             # rule-based reading
-    path = res.save(PROJECT.paths().ensure().data.dir("results"))
+    path = res.save(results_dir(PROJECT))        # runs/trade_manager/p01_rule_baselines/results/<hash>/
     res = BaselineResults.load(path)
 
 Symbols run one at a time, so only one symbol's minute bars are in memory.

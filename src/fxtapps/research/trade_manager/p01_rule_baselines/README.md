@@ -1,7 +1,7 @@
 ---
 project: trade_manager/p01_rule_baselines
 status: started
-data: runs/trade_manager/p01_rule_baselines/data/results/<config-hash>/
+results: runs/trade_manager/p01_rule_baselines/results/<config-hash>/   (committable; outside data/)
 ---
 
 # trade_manager/p01_rule_baselines
@@ -31,6 +31,7 @@ proposal contract, the broker simulator and the rule policies, before any enviro
 
 ```python
 from fxt.services import get_lake
+from fxtapps.research.trade_manager.common import results_dir
 from fxtapps.research.trade_manager.p01_rule_baselines import PROJECT
 from fxtapps.research.trade_manager.p01_rule_baselines.config import BaselineConfig
 from fxtapps.research.trade_manager.p01_rule_baselines.study import run_study
@@ -41,7 +42,7 @@ res.summary()            # policy x kind (real / random)
 res.vs_random()          # real vs each random seed
 res.by("year")           # consistency
 print("\n".join(res.conclusions()))
-res.save(PROJECT.paths().ensure().data.dir("results"))
+res.save(results_dir(PROJECT))      # runs/trade_manager/p01_rule_baselines/results/<hash>/
 ```
 
 ```bash
@@ -49,6 +50,26 @@ pixi run research trade_manager p01_rule_baselines run -s EURJPY -s USDJPY
 pixi run research trade_manager p01_rule_baselines run -s GBPJPY --channel 55 --years 2016-2023
 pixi run research trade_manager p01_rule_baselines show
 pixi run research trade_manager p01_rule_baselines brief <hash>
+```
+
+## Results
+
+Each saved study is one folder named by the config hash:
+`runs/trade_manager/p01_rule_baselines/results/<hash>/`.
+
+| file | size | notes |
+|---|---|---|
+| `config.json` | tiny | the full config; `BaselineResults.load(folder)` rebuilds everything from the folder |
+| `summary.json` | tiny | hash, date, label, years, proposal count, conclusions |
+| `brief.md` | small | readable summary: conclusions, summary table, real vs random |
+| `proposals.parquet`, `episodes.parquet`, `fills.parquet` | large | one row per proposal / per (proposal, policy) / per fill |
+
+`runs/**/data/` is git-ignored, but `results/` isn't, so results can be committed. Episodes and
+fills grow with pairs × years × policies × (1 + random seeds); if they get too big for the repo,
+ignore them and keep the text files, e.g. in `.gitignore`:
+
+```
+runs/**/results/**/*.parquet
 ```
 
 ## Notebook: jupytext + JupyterLab
@@ -83,3 +104,4 @@ distributions, equity, years, exits) → single trades replayed → conclusions 
 ## Log
 
 - 2026-12-07: created; `fxt.manager` (contract, market, broker, policies, metrics, sources), study, CLI, n01 notebook.
+- 2026-12-07: results moved from `data/results/` to `results/` under the project's run folder (committable).

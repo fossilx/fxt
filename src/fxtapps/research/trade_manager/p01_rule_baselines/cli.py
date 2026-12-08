@@ -13,7 +13,7 @@ trade_manager/p01_rule_baselines: cli
     pixi run research trade_manager p01_rule_baselines brief HASH                   # one result as markdown
 
 All symbols given to one `run` are one study (pooled tables, plus per-symbol
-tables). Results go to runs/trade_manager/p01_rule_baselines/data/results/<hash>/.
+tables). Results go to runs/trade_manager/p01_rule_baselines/results/<hash>/.
 """
 
 #!================================================================================(80)
@@ -27,6 +27,7 @@ import click
 from rich.console import Console
 from rich.table import Table
 
+from ..common import results_dir
 from . import PROJECT
 from .config import BaselineConfig
 
@@ -46,7 +47,7 @@ def _years(spec: str | None) -> tuple[int, ...]:
 
 
 def _results_dir():
-    return PROJECT.paths().ensure().data.dir("results")
+    return results_dir(PROJECT)
 
 
 @click.group()
