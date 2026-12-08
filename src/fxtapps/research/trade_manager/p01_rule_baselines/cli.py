@@ -15,6 +15,7 @@ trade_manager/p01_rule_baselines: cli
     pixi run research trade_manager p01_rule_baselines run -s EURJPY --trend-filter with --trend-tf 1DAY
     pixi run research trade_manager p01_rule_baselines run -p breakeven_trail -s GBPJPY  # one policy (defaults)
     pixi run research trade_manager p01_rule_baselines run --source rsi_revert -s EURUSD  # another entry (defaults)
+    pixi run research trade_manager p01_rule_baselines run -s GBPJPY --interval 4HOUR --hold-weekend  # gaps allowed
     pixi run research trade_manager p01_rule_baselines show                         # saved results
     pixi run research trade_manager p01_rule_baselines brief HASH                   # one result as markdown
 
@@ -82,9 +83,13 @@ def cli():
 @click.option("-p", "--policy", "policies", multiple=True,
               help="policy kind with its default parameters (fixed, trail_only, breakeven_trail, partial_trail, "
                    "time_decay); repeat for several; default: the seven default policies")
+@click.option("--hold-weekend", is_flag=True,
+              help="keep positions over the weekend (stops gapped at Sunday's open fill there); default: flat by Friday")
+@click.option("--max-hold", type=int, default=None,
+              help="force-close after this many decision periods (default 120, or 600 with --hold-weekend)")
 @click.option("--no-save", is_flag=True)
 def run(symbols, years, source_kind, channel, stop_atr, fade, seeds, side, synthetic, interval, trend_filter, trend_tf,
-        policies, no_save):
+        policies, hold_weekend, max_hold, no_save):
     """ Run the study and save it. """
     from fxt.manager.broker import BrokerConfig
     from fxt.manager.sources import BAR_SOURCES
@@ -99,7 +104,8 @@ def run(symbols, years, source_kind, channel, stop_atr, fade, seeds, side, synth
                              stop_atr=stop_atr, side_rule="fade" if fade else "follow", interval=interval,
                              trend_filter=trend_filter, trend_tf=trend_tf,
                              **({"channel": channel} if source_kind == "donchian" else {})),
-                         broker=BrokerConfig(atr_hours=4 if interval == "4HOUR" else 1))
+                         broker=BrokerConfig(atr_hours=4 if interval == "4HOUR" else 1, flat_on_weekend=not hold_weekend,
+                                             max_hold_bars=max_hold or (600 if hold_weekend else 120)))
     with console.status(cfg.label()) as status:
         res = run_study(None if synthetic else get_lake(), cfg, progress=lambda m: status.update(f"{cfg.label()}: {m}"))
     s = res.summary()

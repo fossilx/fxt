@@ -127,6 +127,15 @@ class BaselineResults:
                 if lo is not None and sh is not None:
                     out.append(f"random proposals under {best['policy']}: longs {lo:+.3f}, shorts {sh:+.3f} R per trade "
                                f"(a gap between the sides is the pair's drift)")
+        if not self.cfg.broker.flat_on_weekend and "weekends" in self.episodes.columns:
+            e = self.episodes.filter((pl.col("kind") == REAL) & pl.col("accepted") & (pl.col("policy") == best["policy"]))
+            held = e.filter(pl.col("weekends") > 0)
+            if held.height:
+                rest = e.filter(pl.col("weekends") == 0)
+                out.append(f"held over a weekend: {held.height / e.height:.0%} of {best['policy']} trades, "
+                           f"{held['net_r'].mean():+.3f} R per trade (others {rest['net_r'].mean():+.3f}); "
+                           f"worst {held['net_r'].min():+.2f} R. Partly selection (trades still open on Friday are the "
+                           f"ones not stopped yet): compare the same proposals run flat by Friday")
         yrs = self.by("year").filter(pl.col("policy") == best["policy"])
         if yrs.height > 1:
             pos = int((yrs["net_r"] > 0).sum())

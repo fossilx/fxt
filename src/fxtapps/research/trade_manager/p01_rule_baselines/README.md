@@ -30,6 +30,11 @@ proposal contract, the broker simulator and the rule policies, before any enviro
 - **Sides:** `sides="long"` / `"short"` (CLI `--side`) restricts real and random proposals to one
   side, so each side can be studied on its own; the random control is then one-sided at the same
   rate, which puts a pair's drift into the control too.
+- **Weekends:** by default every position is closed at the first bar after Friday 20:00 UTC. `--hold-weekend`
+  (broker `flat_on_weekend=False`) keeps positions open: a stop gapped through at Sunday's open fills at that
+  open, and `max_hold_bars` defaults to 600 decision periods instead of 120. Each episode records `weekends`
+  (how many it was open over). Overnight swap isn't charged. The same source config with and without
+  `--hold-weekend` produces the same proposals, so the two runs can be compared trade by trade.
 - **Data:** `data="synthetic"` (CLI `--synthetic`) runs on random walks instead of the lake. It's in
   the config hash, so a synthetic run never overwrites a real one.
 
@@ -122,3 +127,4 @@ distributions, equity, years, exits) → single trades replayed → conclusions 
   against a trend state on 1HOUR / 4HOUR / 1DAY; the random control is filtered the same way, at a matched
   rate), CLI `--interval`, `--trend-filter`, `--trend-tf`, `-p/--policy`. The "profitable on random" warning
   is replaced by a per-side report (random entries on a trending pair's side can profit).
+- 2026-12-08: `--hold-weekend` / `--max-hold`; episodes record `weekends`; the brief reports weekend-held trades.

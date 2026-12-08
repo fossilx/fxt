@@ -313,3 +313,36 @@ def test_absolute_stop_floor():
     assert s["stop_source"] == "floored" and s["r_price"] == pytest.approx(150.01 * 10e-4, rel=1e-9)
     s = simulate_episode(_prop(), md, Fixed(tp_r=None), BrokerConfig(slippage_pips=0.0, min_stop_bp=50)).summary
     assert s["stop_source"] == "default" and s["r_price"] == pytest.approx(150.01 * 50e-4, rel=1e-9)
+
+
+#!-- holding over the weekend
+def _weekend_market(sunday_open: float) -> tuple[MarketData, datetime]:
+    """ Friday 19:00-20:59 flat at 150.00, then Sunday 22:00-22:59 opening at `sunday_open` (flat after). """
+    fri = datetime(2024, 1, 12, 19, tzinfo=UTC)
+    sun = datetime(2024, 1, 14, 22, tzinfo=UTC)
+    t = [fri + timedelta(minutes=i) for i in range(120)] + [sun + timedelta(minutes=i) for i in range(60)]
+    c = np.r_[np.full(120, 150.0), np.full(60, sunday_open)]
+    m = minute_bars(t, c, open=c, high=c, low=c, spread=0.02)
+    return MarketData.from_frames("EURJPY", m, _hours(fri)), fri
+
+
+def test_weekend_gap_fills_the_stop_at_sundays_open():
+    md, fri = _weekend_market(149.50)
+    cfg = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0, flat_on_weekend=False)
+    s = simulate_episode(_prop(t=fri), md, Fixed(tp_r=None), cfg).summary
+    assert s["exit_reason"] == "stop" and s["weekends"] == 1
+    assert s["exit_time"] == int(datetime(2024, 1, 14, 22, tzinfo=UTC).timestamp() * 1e6)
+    assert s["net_r"] == pytest.approx((149.49 - 150.01) / 0.15)          # filled at the gap, not at 149.86
+
+
+def test_position_carried_over_the_weekend():
+    md, fri = _weekend_market(150.05)
+    cfg = BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0, flat_on_weekend=False)
+    s = simulate_episode(_prop(t=fri), md, Fixed(tp_r=None), cfg).summary
+    assert s["exit_reason"] == "end_of_data" and s["weekends"] == 1
+    assert s["net_r"] == pytest.approx((150.04 - 150.01) / 0.15)
+    flat = simulate_episode(_prop(t=fri), md, Fixed(tp_r=None), BrokerConfig(min_stop_bp=0.0, slippage_pips=0.0)).summary
+    assert flat["exit_reason"] == "weekend" and flat["weekends"] == 0
+    # proposals inside the weekend window are accepted when holding is allowed
+    late = simulate_episode(_prop(t=fri.replace(hour=20, minute=30)), md, Fixed(tp_r=None), cfg).summary
+    assert late["accepted"]

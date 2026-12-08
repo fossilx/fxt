@@ -25,8 +25,17 @@ How an episode runs
    minute's close; its action executes at that minute's open.
 4. **Between decisions** stops, trailing stops and the take-profit execute on 1MIN bars without
    the policy. A long exits on the bid, a short on the ask.
-5. **Forced exits:** the weekend window (closed at the first bar inside it), `max_hold_bars`
-   decision periods, end of data.
+5. **Forced exits:** the weekend window (closed at the first bar inside it; only with
+   `flat_on_weekend`), `max_hold_bars` decision periods, end of data.
+
+Holding over the weekend (`flat_on_weekend=False`)
+--------------------------------------------------
+There are no bars from Friday's close to Sunday's open, so nothing executes in between.
+The first minute after the weekend is checked like any other: if it opens through the
+stop, the stop fills at that open (the real gap risk); a take-profit gapped past fills at
+the open too. A trailing stop doesn't move over the weekend. `max_hold_bars` counts
+decision periods with data, so a weekend counts as one period. Each episode records how
+many weekends it was open over (`weekends`). Overnight swap / rollover isn't charged.
 
 Execution rules (conservative where the bar can't tell)
 -------------------------------------------------------
@@ -256,7 +265,7 @@ EPISODE_SCHEMA: dict[str, pl.DataType] = {
     "exit_time": pl.Datetime("us", "UTC"), "exit_reason": pl.String(), "bars_held": pl.Int32(),
     "minutes_held": pl.Float64(), "n_fills": pl.Int32(), "n_actions": pl.Int32(), "n_invalid": pl.Int32(),
     "net_r": pl.Float64(), "net_bp": pl.Float64(), "gross_bp": pl.Float64(), "cost_bp": pl.Float64(),
-    "mfe_r": pl.Float64(), "mae_r": pl.Float64(), "giveback_r": pl.Float64(),
+    "mfe_r": pl.Float64(), "mae_r": pl.Float64(), "giveback_r": pl.Float64(), "weekends": pl.Int32(),
 }
 FILL_SCHEMA: dict[str, pl.DataType] = {
     "episode_id": pl.String(), "policy": pl.String(), "time": pl.Datetime("us", "UTC"), "kind": pl.String(),
@@ -419,8 +428,7 @@ class _Run:
             stop_r=(self.eff_stop() - self.s_entry) / R, fraction_open=self.fraction, trail=self.trail,
             take_profit_r=(self.s_tp - self.s_entry) / R if math.isfinite(self.s_tp) else None,
             confidence=self.confidence, target_r=self.target_r,
-            minutes_to_weekend=minutes_to_weekend(int(self.t[k]), self.cfg.weekend_close_hour)
-            if self.cfg.flat_on_weekend else None,
+            minutes_to_weekend=minutes_to_weekend(int(self.t[k]), self.cfg.weekend_close_hour),
         )
 
     #!-- decisions
@@ -554,6 +562,8 @@ class _Run:
             "net_r": size * net / R, "net_bp": size * net / px * 1e4,
             "gross_bp": size * (net + self.cost + comm) / px * 1e4, "cost_bp": size * (self.cost + comm) / px * 1e4,
             "mfe_r": mfe, "mae_r": max(0.0, (self.s_entry - self.worst) / R), "giveback_r": mfe - self.realized / R,
+            # weekends the position was open over: gaps of more than a day between consecutive minute bars
+            "weekends": int((np.diff(self.t[: self.exit_k + 1]) > 1440 * US_PER_MIN).sum()),
         }
 
 
@@ -567,7 +577,7 @@ def simulate_episode(prop: Mapping[str, Any], md: MarketData, policy: Policy, cf
         "side": side, "source_id": prop["source_id"], "policy": policy.name, "time": t_us,
     }
     declined = {c: None for c in EPISODE_SCHEMA if c not in base} | {
-        "accepted": False, "size": 0.0, "n_fills": 0, "n_actions": 0, "n_invalid": 0, "bars_held": 0,
+        "accepted": False, "size": 0.0, "n_fills": 0, "n_actions": 0, "n_invalid": 0, "bars_held": 0, "weekends": 0,
         "net_r": 0.0, "net_bp": 0.0, "gross_bp": 0.0, "cost_bp": 0.0,
     }
 
@@ -593,7 +603,7 @@ def simulate_episode(prop: Mapping[str, Any], md: MarketData, policy: Policy, cf
         stop_loss=_opt(prop.get("stop_loss")), take_profit=_opt(prop.get("take_profit")),
         target_price=_opt(prop.get("target_price")), atr=atr,
         price=float(md.bid_open[i0] if side > 0 else md.ask_open[i0]),
-        minutes_to_weekend=minutes_to_weekend(t_us, cfg.weekend_close_hour) if cfg.flat_on_weekend else None,
+        minutes_to_weekend=minutes_to_weekend(t_us, cfg.weekend_close_hour),
     )
     dec = policy.entry(view)
     if dec.size <= 0:
