@@ -1,7 +1,7 @@
 [workspace]
 authors = ["fossilx"]
 channels = ["conda-forge"]
-name = "fxt-pixi"
+name = "fxt"
 platforms = ["linux-64"]
 version = "0.2.0"
 

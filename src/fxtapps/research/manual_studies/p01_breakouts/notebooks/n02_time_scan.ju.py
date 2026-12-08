@@ -5,6 +5,8 @@
 #     text_representation:
 #       extension: .py
 #       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.7
 #   kernelspec:
 #     display_name: Python 3 (ipykernel)
 #     language: python
@@ -123,6 +125,12 @@ print(cfg.label(), "·", len(cfg.slot_minutes), "slots ·", cfg.hash)
 #
 # ## 3. The data
 
+# %% [markdown]
+# Split the data into two groups:
+#
+# - training group
+# - testing group
+
 # %%
 lake = get_lake()
 bars = load_scan_data(lake, cfg)
@@ -156,12 +164,19 @@ plots.activity_profile(sc.slots.with_columns(pl.col("n").cast(pl.Float64)), "n",
 plots.activity_profile(sc.slots, "range_atr_med", title="Median post range / daily ATR")
 
 # %% [markdown]
-# Expansion = post range / pre range. Above 1 the next hour is busier than the
+# #### Expansion = post range / pre range. 
+#
+# > Above 1 the next hour is busier than the
 # last: the market is waking up. The peaks mark session opens and data releases
 # (e.g. 13:30 London for US data in winter).
 
 # %%
 plots.activity_profile(sc.slots, "expansion_med", title="Median expansion (post range / pre range)")
+
+# %% [markdown]
+# This tells us how many (what %) of the 15min intervals? had a range of at least `cfg.big_pips`
+#
+# Makes sense that GBPJPY is most active during london market hours
 
 # %%
 plots.activity_profile(sc.slots, "p_big", title=f"Share of days with a post range of at least {cfg.big_pips:g} pips")
@@ -352,3 +367,5 @@ res = sc.results()
 out = res.save(PROJECT.paths().ensure().data.dir("results"))
 print(out)
 print(res.brief()[:2500])
+
+# %%
