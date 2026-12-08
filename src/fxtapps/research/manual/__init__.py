@@ -19,7 +19,8 @@ mechanically, without peeking ahead, and do they carry any edge once they are?
     ├── p01_sr_zones/           support/resistance lines and zones from clustered pivots
     ├── p02_change_points/      regime/trend breaks: online BOCPD vs offline segmentation
     ├── p03_abc_patterns/       basic Elliott A-B-C corrections from pivots + Fibonacci rules
-    ╰── p04_currency_strength/  per-currency strength indices; which currency drives a pair's move
+    ├── p04_currency_strength/  per-currency strength indices; which currency drives a pair's move
+    ╰── p05_wicktator/          a Telegram channel's index calls and pair setups vs our data
 
 Ground rules for every project in the group:
 
