@@ -53,7 +53,7 @@ def test_download_normalizes_symbols_and_years(root, calls):
 def test_download_all_symbols_comes_from_refdata(root, calls):
     r = invoke(root, "download", "-i", "ALL", "-t", "TICK", "-y", "2024", "--auto")
     assert r.exit_code == 0, r.output
-    assert len(calls["download"].symbols) == 28
+    assert len(calls["download"].symbols) == 29
 
 
 def test_download_end_capped_at_today(root, calls):
