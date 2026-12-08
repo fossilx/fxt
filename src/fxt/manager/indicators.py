@@ -118,7 +118,9 @@ def pivots(bars: pl.DataFrame, k: int = 3, atr_n: int = 14) -> pl.DataFrame:
         the first moment it's known), level, kind ("high" / "low"), atr (at confirmation). """
     b = bars.sort("time").with_columns(atr_of(bars, atr_n).alias("atr"))
     hi, lo = b["mid_high"].to_numpy(), b["mid_low"].to_numpy()
-    close_t = b["close_time"].to_numpy()
+    # epoch microseconds: tz-aware datetimes don't round-trip through numpy the same way in every
+    # polars build (some return objects), integers always do
+    close_t = b["close_time"].dt.cast_time_unit("us").dt.epoch("us").to_numpy()
     atr = b["atr"].to_numpy()
     n = len(b)
     rows_t, rows_c, rows_l, rows_k, rows_a = [], [], [], [], []
@@ -134,9 +136,17 @@ def pivots(bars: pl.DataFrame, k: int = 3, atr_n: int = 14) -> pl.DataFrame:
             idx = idx[ok]
             rows_t += list(close_t[idx]); rows_c += list(close_t[idx + k]); rows_l += list(lvl[idx])
             rows_k += [kind] * len(idx); rows_a += list(atr[idx + k])
-    return pl.DataFrame({"bar_close": rows_t, "confirmed": rows_c, "level": rows_l, "kind": rows_k, "atr": rows_a},
-                        schema={"bar_close": b.schema["close_time"], "confirmed": b.schema["close_time"],
-                                "level": pl.Float64, "kind": pl.String, "atr": pl.Float64}).sort("confirmed")
+    tz = b.schema["close_time"].time_zone
+
+    def as_time(name: str, us: list) -> pl.Series:
+        s = pl.Series(name, us, dtype=pl.Int64).cast(pl.Datetime("us"))
+        return s.dt.replace_time_zone(tz) if tz else s
+
+    return pl.DataFrame([
+        as_time("bar_close", rows_t), as_time("confirmed", rows_c),
+        pl.Series("level", rows_l, dtype=pl.Float64), pl.Series("kind", rows_k, dtype=pl.String),
+        pl.Series("atr", rows_a, dtype=pl.Float64),
+    ]).sort("confirmed")
 
 
 def _zones(levels: np.ndarray, width: float) -> tuple[np.ndarray, np.ndarray]:
